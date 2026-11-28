@@ -1,0 +1,27 @@
+change: android-ci-build
+artifact_store: hybrid
+execution_mode: interactive
+strict_tdd: true
+phases:
+  explore: done
+  proposal: done
+  spec: done
+  design: done
+  tasks: done
+  apply: done
+  verify: done
+  archive: done
+decisions:
+  android_project_strategy: reproducible_ci_generation_with_deterministic_hardening
+  capacitor_android_version: "^8.6.3"
+  ci_node_version: "24"
+  ci_java_version: "21"
+  ci_android_sdk: compileSdk_36_targetSdk_36_minSdk_24
+  capacitor_http_global_patch: false
+  capacitor_system_bars: css_cover_dark
+  android_permissions_allowlist:
+    - android.permission.INTERNET
+  ci_pr_behavior: quality_gates_only_on_pr_apk_on_main_and_dispatch
+  release_signing: optional_via_github_secrets_env_only
+  new_npm_dependencies:
+    - "@capacitor/android"

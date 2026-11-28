@@ -12,8 +12,10 @@ coverage/
 !.env.example
 
 # Android / Capacitor
-android/app/build/
-android/.gradle/
+/android/
+/artifacts/
+*.apk
+*.aab
 *.keystore
 *.jks
 

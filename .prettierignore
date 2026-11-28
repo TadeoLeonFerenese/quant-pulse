@@ -2,5 +2,7 @@ openspec/
 .atl/
 dist/
 coverage/
+/android/
+/artifacts/
 package-lock.json
 AGENT.md

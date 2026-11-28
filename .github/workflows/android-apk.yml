@@ -1,0 +1,144 @@
+name: Android APK CI/CD
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  quality-gates:
+    name: Quality Gates (Fail-Closed)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript strict typecheck
+        run: npm run typecheck
+
+      - name: ESLint strict check (--max-warnings 0)
+        run: npm run lint
+
+      - name: Prettier format check
+        run: npm run format:check
+
+      - name: Vitest suite + 100% math coverage
+        run: npm run test:coverage
+
+  build-android-apk:
+    name: Build & Harden Android APK
+    needs: quality-gates
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Cache Gradle wrapper and dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Read app version metadata
+        id: meta
+        run: |
+          APP_VERSION=$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version")
+          echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web bundle (CI-only)
+        run: npx vite build
+
+      - name: Generate Capacitor 8 Android project
+        run: npx cap add android
+
+      - name: Harden Android project & run fail-closed security audit
+        run: node scripts/android/hardenAndroidCli.ts --project-dir android
+
+      - name: Compile Android Debug APK
+        run: |
+          mkdir -p artifacts
+          chmod +x android/gradlew
+          (cd android && ./gradlew assembleDebug --no-daemon)
+          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/quant-pulse-debug.apk
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: quant-pulse-debug-v${{ steps.meta.outputs.version }}-r${{ github.run_number }}
+          path: artifacts/quant-pulse-debug.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Compile optional signed Release APK (when keystore secrets are configured)
+        id: release_build
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && [ -n "${ANDROID_KEY_ALIAS:-}" ] && [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > /tmp/quant-pulse-release.jks
+            chmod 600 /tmp/quant-pulse-release.jks
+            export ANDROID_KEYSTORE_PATH=/tmp/quant-pulse-release.jks
+            (cd android && ./gradlew assembleRelease --no-daemon)
+            cp android/app/build/outputs/apk/release/app-release.apk artifacts/quant-pulse-release.apk
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Optional release signing secrets not configured; skipping assembleRelease."
+            echo "built=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload signed Release APK artifact
+        if: steps.release_build.outputs.built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: quant-pulse-release-v${{ steps.meta.outputs.version }}-r${{ github.run_number }}
+          path: artifacts/quant-pulse-release.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Clean up temporary release keystore
+        if: always()
+        run: rm -f /tmp/quant-pulse-release.jks
