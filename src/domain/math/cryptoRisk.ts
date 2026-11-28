@@ -79,6 +79,7 @@ export const DEFAULT_EXTREME_FUNDING_THRESHOLD = 0.0008;
 export const DEFAULT_OI_SPIKE_THRESHOLD = 0.1;
 export const DEFAULT_MIN_VAR_RETURNS = 20;
 export const DEFAULT_MIN_REWARD_TO_RISK = 2.5;
+export const DEFAULT_ROLLING_UPSIDE_WINDOW_DAYS = 30;
 
 const Z_SCORE_95 = 1.6448536;
 const Z_SCORE_99 = 2.3263479;
@@ -294,4 +295,27 @@ export function calculateVaRAndAsymmetry(input: VaRAsymmetryInput): VaRAsymmetry
     rewardToRiskRatio,
     isAsymmetricallyViable,
   };
+}
+
+export function deriveRollingUpsideTarget(
+  dailyCloses: readonly number[],
+  currentPrice: number,
+): number | null {
+  if (!isPositiveFinite(currentPrice) || dailyCloses.length === 0) {
+    return null;
+  }
+
+  const window = dailyCloses.slice(-DEFAULT_ROLLING_UPSIDE_WINDOW_DAYS);
+  let rollingHigh = currentPrice;
+
+  for (const close of window) {
+    if (!isPositiveFinite(close)) {
+      return null;
+    }
+    if (close > rollingHigh) {
+      rollingHigh = close;
+    }
+  }
+
+  return rollingHigh;
 }

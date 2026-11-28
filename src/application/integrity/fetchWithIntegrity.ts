@@ -1,5 +1,10 @@
 import { classifyFreshness, STALE_THRESHOLD_MS } from '@/domain/integrity/freshness';
-import type { HttpFetcherPort, SafeParseSchema, SnapshotCachePort } from '@/domain/integrity/ports';
+import type {
+  FetchResult,
+  HttpFetcherPort,
+  SafeParseSchema,
+  SnapshotCachePort,
+} from '@/domain/integrity/ports';
 import {
   canRecommendArbitrage,
   type IntegrityStatus,
@@ -11,6 +16,17 @@ import {
   type OutlierGuardOptions,
   type PriceTick,
 } from '@/domain/math/outlierGuard';
+
+export interface RunWithIntegrityParams<T> {
+  readonly sourceId: string;
+  readonly fetchData: () => Promise<FetchResult<T>>;
+  readonly extractPrice: (data: T) => number;
+  readonly baseline: readonly PriceTick[];
+  readonly cache: SnapshotCachePort;
+  readonly now?: () => number;
+  readonly staleThresholdMs?: number;
+  readonly outlierOptions?: OutlierGuardOptions;
+}
 
 export interface FetchWithIntegrityParams<T> {
   readonly sourceId: string;
@@ -31,12 +47,12 @@ export interface FetchWithIntegrityOutcome<T> {
   readonly acceptedTick: PriceTick | null;
 }
 
-export async function fetchWithIntegrity<T>(
-  params: FetchWithIntegrityParams<T>,
+export async function runWithIntegrity<T>(
+  params: RunWithIntegrityParams<T>,
 ): Promise<FetchWithIntegrityOutcome<T>> {
   const nowMs = (params.now ?? Date.now)();
   const staleThresholdMs = params.staleThresholdMs ?? STALE_THRESHOLD_MS;
-  const fetchResult = await params.fetcher.fetchJson(params.url, params.schema, params.timeoutMs);
+  const fetchResult = await params.fetchData();
 
   if (fetchResult.ok) {
     const candidateTick: PriceTick = {
@@ -121,4 +137,19 @@ export async function fetchWithIntegrity<T>(
     },
     acceptedTick: null,
   };
+}
+
+export function fetchWithIntegrity<T>(
+  params: FetchWithIntegrityParams<T>,
+): Promise<FetchWithIntegrityOutcome<T>> {
+  return runWithIntegrity({
+    sourceId: params.sourceId,
+    fetchData: () => params.fetcher.fetchJson(params.url, params.schema, params.timeoutMs),
+    extractPrice: params.extractPrice,
+    baseline: params.baseline,
+    cache: params.cache,
+    ...(params.now !== undefined ? { now: params.now } : {}),
+    ...(params.staleThresholdMs !== undefined ? { staleThresholdMs: params.staleThresholdMs } : {}),
+    ...(params.outlierOptions !== undefined ? { outlierOptions: params.outlierOptions } : {}),
+  });
 }

@@ -23,10 +23,7 @@ describe('useCryptoStore', () => {
 
   it('initializes with ADA and major cryptos in default watchlist and supports adding/removing symbols', () => {
     const initial = useCryptoStore.getState().watchlist;
-    expect(initial).toContain('BTC');
-    expect(initial).toContain('ETH');
-    expect(initial).toContain('SOL');
-    expect(initial).toContain('ADA');
+    expect(initial).toEqual(['BTC', 'ETH', 'ADA', 'SOL', 'BNB', 'XRP', 'LINK']);
 
     useCryptoStore.getState().addSymbol(' avax ');
     useCryptoStore.getState().addSymbol('ADA'); // duplicate ignored

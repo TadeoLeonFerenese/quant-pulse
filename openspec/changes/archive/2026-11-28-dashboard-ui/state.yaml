@@ -1,0 +1,23 @@
+change: dashboard-ui
+artifact_store: hybrid
+execution_mode: interactive
+strict_tdd: true
+phases:
+  explore: done
+  proposal: done
+  spec: done
+  design: done
+  tasks: done
+  apply: done
+  verify: done
+  archive: done
+decisions:
+  crypto_default_order_ada_top3: true
+  crypto_upside_target: rolling_30d_high
+  carry_simulator_math: pure_domain_adapter_over_calculateNetCarryTrade
+  multi_endpoint_integrity: runWithIntegrity_in_fetchWithIntegrity
+  domain_scoped_fail_closed: true
+  pix_provider_source: comparapix_public_https_no_keys
+  navigation_layout: compact_single_row_tabs_overview_pix_simulator
+  adaptive_pagination: mobile_max_3_desktop_max_10_via_useMediaQuery
+  new_npm_dependencies: none

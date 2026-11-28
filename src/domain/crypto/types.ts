@@ -7,8 +7,8 @@ import type {
 export const DEFAULT_CRYPTO_WATCHLIST: readonly string[] = [
   'BTC',
   'ETH',
-  'SOL',
   'ADA',
+  'SOL',
   'BNB',
   'XRP',
   'LINK',

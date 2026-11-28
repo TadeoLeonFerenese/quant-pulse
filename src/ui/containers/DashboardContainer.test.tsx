@@ -1,0 +1,239 @@
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useCryptoStore } from '@/application/stores/useCryptoStore';
+import { useIntegrityStore } from '@/application/stores/useIntegrityStore';
+import { useMacroStore } from '@/application/stores/useMacroStore';
+import { usePixStore } from '@/application/stores/usePixStore';
+import { STALE_THRESHOLD_MS } from '@/domain/integrity/freshness';
+import { InMemorySnapshotCache } from '@/infrastructure/cache/inMemoryCache';
+import { createSafeFetcher } from '@/infrastructure/http/safeFetch';
+import { DashboardContainer } from './DashboardContainer';
+
+const dolarPayload = [
+  {
+    moneda: 'USD',
+    casa: 'bolsa',
+    nombre: 'Bolsa',
+    compra: 1180,
+    venta: 1200,
+    fechaActualizacion: '2026-11-26T15:00:00.000Z',
+  },
+  {
+    moneda: 'USD',
+    casa: 'contadoconliqui',
+    nombre: 'CCL',
+    compra: 1200,
+    venta: 1220,
+    fechaActualizacion: '2026-11-26T15:00:00.000Z',
+  },
+  {
+    moneda: 'USD',
+    casa: 'blue',
+    nombre: 'Blue',
+    compra: 1240,
+    venta: 1260,
+    fechaActualizacion: '2026-11-26T15:00:00.000Z',
+  },
+  {
+    moneda: 'USD',
+    casa: 'cripto',
+    nombre: 'Cripto',
+    compra: 1215,
+    venta: 1236,
+    fechaActualizacion: '2026-11-26T15:00:00.000Z',
+  },
+];
+
+const pixPayload = {
+  fiwind: { isPix: true, BRLARS: 215.4, BRLUSDT: 0.188, url: 'https://fiwind.io' },
+  belo: { isPix: true, BRLARS: 218.0, BRLUSDT: 0.191, url: 'https://belo.app' },
+  lemon: { isPix: true, BRLARS: 221.0, BRLUSDT: 0.193, url: 'https://lemon.me' },
+  takenos: { isPix: true, BRLARS: 223.0, BRLUSDT: 0.195, url: 'https://takenos.com' },
+};
+
+const makeKline = (close: string, idx: number) => [
+  1_700_000_000_000 + idx * 86_400_000,
+  close,
+  close,
+  close,
+  close,
+  '1000',
+  1_700_000_000_000 + (idx + 1) * 86_400_000,
+  '1000',
+  10,
+  '500',
+  '500',
+  '0',
+];
+
+function createStubFetch(options: { readonly failPix?: boolean } = {}): typeof fetch {
+  return vi.fn<typeof fetch>((input) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url.startsWith('https://dolarapi.com/v1/dolares')) {
+      return Promise.resolve(new Response(JSON.stringify(dolarPayload), { status: 200 }));
+    }
+    if (url.startsWith('https://api.comparapix.ar/quotes')) {
+      if (options.failPix) {
+        return Promise.reject(new TypeError('CORS blocked'));
+      }
+      return Promise.resolve(new Response(JSON.stringify(pixPayload), { status: 200 }));
+    }
+    if (url.includes('/fapi/v1/premiumIndex?symbol=')) {
+      const symbol = new URL(url).searchParams.get('symbol') ?? 'BTCUSDT';
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            symbol,
+            markPrice: symbol === 'ADAUSDT' ? '0.62' : '50000',
+            lastFundingRate: '0.0001',
+            time: 1_700_000_000_000,
+          }),
+          { status: 200 },
+        ),
+      );
+    }
+    if (url.includes('/fapi/v1/openInterest?symbol=')) {
+      const symbol = new URL(url).searchParams.get('symbol') ?? 'BTCUSDT';
+      return Promise.resolve(
+        new Response(JSON.stringify({ symbol, openInterest: '150000', time: 1_700_000_000_000 }), {
+          status: 200,
+        }),
+      );
+    }
+    if (url.includes('/api/v3/klines?symbol=')) {
+      const klines = Array.from({ length: 25 }, (_, i) =>
+        makeKline((0.55 + i * 0.005).toFixed(4), i),
+      );
+      return Promise.resolve(new Response(JSON.stringify(klines), { status: 200 }));
+    }
+    return Promise.resolve(new Response('Not found', { status: 404 }));
+  });
+}
+
+describe('DashboardContainer', () => {
+  beforeEach(() => {
+    useIntegrityStore.getState().reset();
+    useMacroStore.getState().reset();
+    useCryptoStore.getState().reset();
+    usePixStore.getState().reset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('mounts with 100dvh shell, auto-refreshes into FRESH state, switches 3 tabs preserving simulator state, and passes anti-pattern audit', async () => {
+    const user = userEvent.setup();
+    const cache = new InMemorySnapshotCache();
+    const fetcher = createSafeFetcher(createStubFetch());
+
+    const { container } = render(
+      <DashboardContainer
+        fetcher={fetcher}
+        cache={cache}
+        now={() => Date.UTC(2026, 10, 26, 15, 0, 0)}
+      />,
+    );
+
+    // Wait for initial live refresh to complete -> FRESH
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveAttribute('data-status', 'FRESH');
+    });
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(container.innerHTML).not.toContain('w-screen');
+    expect(container.innerHTML).not.toContain('100vw');
+    expect(container.innerHTML).not.toContain('backdrop-blur-xl');
+    expect(container.innerHTML).not.toContain('min-h-[');
+    expect(container.textContent).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
+
+    // Single-row 3-tab navigation
+    expect(screen.getByRole('tab', { name: 'Semáforos' })).toHaveAttribute('aria-selected', 'true');
+
+    // Switch to PIX tab
+    await user.click(screen.getByRole('tab', { name: 'PIX' }));
+    expect(screen.getByRole('tab', { name: 'PIX' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Más barato hoy: Fiwind')).toBeInTheDocument();
+
+    // Switch to Simulador tab, edit devaluation to 10%, switch away and back -> state preserved
+    await user.click(screen.getByRole('tab', { name: 'Simulador' }));
+    expect(screen.getByText('Conviene Tasa')).toBeInTheDocument();
+    const devalInput = screen.getByLabelText(/Devaluación esperada/i);
+    await user.clear(devalInput);
+    await user.type(devalInput, '10');
+    expect(screen.getByText('Conviene Dólar')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Semáforos' }));
+    await user.click(screen.getByRole('tab', { name: 'Simulador' }));
+    expect(screen.getByText('Conviene Dólar')).toBeInTheDocument();
+  });
+
+  it('isolates ComparaPix failure to PIX fail-closed while keeping FRESH Macro & Crypto active', async () => {
+    const user = userEvent.setup();
+    const cache = new InMemorySnapshotCache();
+    const fetcher = createSafeFetcher(createStubFetch({ failPix: true }));
+
+    render(
+      <DashboardContainer
+        fetcher={fetcher}
+        cache={cache}
+        now={() => Date.UTC(2026, 10, 26, 15, 0, 0)}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('PIX');
+    });
+
+    // Header badge surfaces worst degraded status
+    expect(screen.getByRole('status')).toHaveAttribute('data-status', 'OFFLINE_EMPTY');
+
+    // Macro & Crypto remain active (NOT blocked)
+    expect(screen.queryByText('Bloqueado por integridad')).not.toBeInTheDocument();
+    expect(screen.getByText('MEP')).toBeInTheDocument();
+
+    // PIX tab is locked fail-closed
+    await user.click(screen.getByRole('tab', { name: 'PIX' }));
+    expect(screen.getByText('Bloqueado por integridad')).toBeInTheDocument();
+    expect(screen.queryByText(/Más barato hoy/i)).not.toBeInTheDocument();
+  });
+
+  it('manages watchlist via modal (add triggers refresh, remove cleans up integrity source) and auto-locks STALE after 10 minutes', async () => {
+    const user = userEvent.setup();
+    const cache = new InMemorySnapshotCache();
+    const fetcher = createSafeFetcher(createStubFetch());
+    let nowMs = Date.UTC(2026, 10, 26, 15, 0, 0);
+
+    render(<DashboardContainer fetcher={fetcher} cache={cache} now={() => nowMs} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveAttribute('data-status', 'FRESH');
+    });
+
+    // Open modal, add AVAX, then remove AVAX -> verify integrity store cleanup
+    await user.click(screen.getByRole('button', { name: 'Gestionar' }));
+    await user.type(screen.getByLabelText(/Símbolo/i), 'avax');
+    await user.click(screen.getByRole('button', { name: 'Agregar' }));
+
+    await waitFor(() => {
+      expect(useIntegrityStore.getState().sources['crypto:AVAX']?.status).toBe('FRESH');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Quitar AVAX' }));
+    expect(useCryptoStore.getState().watchlist).not.toContain('AVAX');
+    expect(useIntegrityStore.getState().sources['crypto:AVAX']).toBeUndefined();
+
+    // Close modal
+    await user.click(screen.getByRole('button', { name: 'Cerrar' }));
+
+    // Simulate >10 minutes elapsed and freshness tick
+    act(() => {
+      nowMs += STALE_THRESHOLD_MS + 1_000;
+      useIntegrityStore.getState().refreshFreshness(nowMs);
+    });
+
+    expect(screen.getByRole('status')).toHaveAttribute('data-status', 'STALE');
+    expect(screen.getByText('Bloqueado por integridad')).toBeInTheDocument();
+  });
+});

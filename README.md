@@ -14,7 +14,7 @@ Plataforma móvil (Android vía Capacitor) y web de inteligencia cuantitativa, a
 | **Núcleo 3 — Integridad y Fallback** | ✅ Listo   | `outlierGuard` **100%**, `safeFetch` HTTPS + timeout 3s + Zod, caché IndexedDB SWR, `IntegrityBadge`                                                                      | `openspec/specs/data-integrity/spec.md`  |
 | **Núcleo 1 — Arbitraje Macro**       | ✅ Listo   | `macroArbitrage` **100%** (MEP/CCL/Blue/Cripto, carry trade TNA/TEA neto, Z-Score 30/90d `\|Z\| > 2.0`), adaptador DolarApi                                               | `openspec/specs/macro-arbitrage/spec.md` |
 | **Núcleo 2 — Riesgo Cripto**         | ✅ Listo   | `cryptoRisk` **100%** (3 regímenes, funding/OI squeeze, VaR 95/99 paramétrico + histórico, `R:R > 2.5:1`), Binance público sin API keys, watchlist extensible con **ADA** | `openspec/specs/crypto-regime/spec.md`   |
-| Dashboard Mobile-First (`100dvh`)    | 🔲 Próximo | `/sdd-new dashboard-ui`                                                                                                                                                   | —                                        |
+| **Dashboard Mobile-First + PIX**     | ✅ Listo   | Shell `100dvh`, semáforos Macro/Cripto (ADA en top 3), comparador PIX (`ComparaPix`), simulador Carry Trade, 130 tests (`src/domain/math/**` **100%**)                    | `openspec/specs/dashboard-ui/spec.md`    |
 | Build APK en GitHub Actions          | 🔲 Próximo | `/sdd-new android-ci-build`                                                                                                                                               | —                                        |
 
 ---
@@ -45,12 +45,10 @@ Vite arranca con `--host` y te muestra dos URLs en la terminal:
 - **En la PC:** abrí `http://localhost:5173` (usá DevTools `F12` → vista móvil).
 - **En tu celular Android (mismo Wi-Fi):** abrí la URL `Network` (`http://<IP-de-tu-PC>:5173`) en Chrome del teléfono.
 
-_(Nota: todavía está el shell base en pantalla; los 3 motores cuantitativos ya están testeados y listos para conectarse en el próximo cambio `dashboard-ui`.)_
-
 ### 2. Correr todas las validaciones y tests
 
 ```bash
-npm run test            # Suite completa (80 tests)
+npm run test            # Suite completa (130 tests)
 npm run test:watch      # Modo interactivo mientras programás
 npm run test:coverage   # Reporte de cobertura (exige 100% en src/domain/math/**)
 npm run typecheck       # TypeScript estricto (tsc --noEmit)

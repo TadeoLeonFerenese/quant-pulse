@@ -3,6 +3,7 @@ import {
   calculateLogReturns,
   calculateVaRAndAsymmetry,
   DEFAULT_MIN_REWARD_TO_RISK,
+  deriveRollingUpsideTarget,
   detectMarketRegime,
   evaluateFundingCascadeRisk,
 } from './cryptoRisk';
@@ -215,5 +216,30 @@ describe('calculateVaRAndAsymmetry', () => {
         targetUpsidePrice: 1.2,
       }),
     ).toEqual({ status: 'INVALID_INPUT' });
+  });
+});
+
+describe('deriveRollingUpsideTarget', () => {
+  it('returns the 30d rolling high when currentPrice is in a pullback below recent highs', () => {
+    const closes = [0.62, 0.78, 0.71, 0.65, 0.6];
+    expect(deriveRollingUpsideTarget(closes, 0.6)).toBe(0.78);
+  });
+
+  it('uses only the most recent 30 daily closes when more than 30 samples exist', () => {
+    const closes = [2.5, ...Array.from({ length: 30 }, () => 0.72)];
+    expect(deriveRollingUpsideTarget(closes, 0.6)).toBe(0.72);
+  });
+
+  it('returns currentPrice when asset is extended at or above its 30d high', () => {
+    expect(deriveRollingUpsideTarget([0.55, 0.6, 0.64], 0.7)).toBe(0.7);
+  });
+
+  it('returns null for empty closes, invalid currentPrice, or non-positive/non-finite closes', () => {
+    expect(deriveRollingUpsideTarget([], 0.6)).toBeNull();
+    expect(deriveRollingUpsideTarget([0.6, 0.7], 0)).toBeNull();
+    expect(deriveRollingUpsideTarget([0.6, 0.7], -1)).toBeNull();
+    expect(deriveRollingUpsideTarget([0.6, 0.7], Number.NaN)).toBeNull();
+    expect(deriveRollingUpsideTarget([0.6, 0, 0.7], 0.65)).toBeNull();
+    expect(deriveRollingUpsideTarget([0.6, Number.POSITIVE_INFINITY], 0.65)).toBeNull();
   });
 });

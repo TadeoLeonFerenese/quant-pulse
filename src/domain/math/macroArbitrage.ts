@@ -12,6 +12,20 @@ export interface CarryTradeInput {
   readonly slippageRate: number;
 }
 
+export type CarryCurrency = 'ARS' | 'USD';
+
+export interface CarryTradeSimulationInput {
+  readonly amount: number;
+  readonly currency: CarryCurrency;
+  readonly rateKind: 'TNA' | 'TEA';
+  readonly annualRatePct: number;
+  readonly horizonDays: number;
+  readonly entryUsdRate: number;
+  readonly expectedDevaluationPct: number;
+  readonly brokerFeePct: number;
+  readonly slippagePct: number;
+}
+
 export type CarryTradeVerdict = 'FAVORS_CARRY' | 'FAVORS_DOLLAR' | 'NEUTRAL';
 
 export interface CarryTradeResult {
@@ -185,6 +199,58 @@ export function calculateNetCarryTrade(input: CarryTradeInput): CarryTradeResult
     breakEvenExitUsdRate,
     verdict,
   };
+}
+
+export function buildCarryTradeInput(sim: CarryTradeSimulationInput): CarryTradeInput | null {
+  const {
+    amount,
+    currency,
+    rateKind,
+    annualRatePct,
+    horizonDays,
+    entryUsdRate,
+    expectedDevaluationPct,
+    brokerFeePct,
+    slippagePct,
+  } = sim;
+
+  if (
+    !isPositiveFinite(amount) ||
+    !isPositiveFinite(horizonDays) ||
+    !isPositiveFinite(entryUsdRate) ||
+    !Number.isFinite(annualRatePct) ||
+    annualRatePct <= -100 ||
+    !Number.isFinite(expectedDevaluationPct) ||
+    expectedDevaluationPct <= -100 ||
+    !Number.isFinite(brokerFeePct) ||
+    brokerFeePct < 0 ||
+    !Number.isFinite(slippagePct) ||
+    slippagePct < 0 ||
+    brokerFeePct + slippagePct >= 100
+  ) {
+    return null;
+  }
+
+  const capitalArs = currency === 'ARS' ? amount : amount * entryUsdRate;
+  const projectedExitUsdRate = entryUsdRate * (1 + expectedDevaluationPct / 100);
+
+  return {
+    capitalArs,
+    rate: { kind: rateKind, annualRate: annualRatePct / 100 },
+    horizonDays,
+    entryUsdRate,
+    projectedExitUsdRate,
+    brokerFeeRate: brokerFeePct / 100,
+    slippageRate: slippagePct / 100,
+  };
+}
+
+export function simulateCarryTrade(sim: CarryTradeSimulationInput): CarryTradeResult | null {
+  const carryInput = buildCarryTradeInput(sim);
+  if (carryInput === null) {
+    return null;
+  }
+  return calculateNetCarryTrade(carryInput);
 }
 
 export function calculateRollingGapZScore(

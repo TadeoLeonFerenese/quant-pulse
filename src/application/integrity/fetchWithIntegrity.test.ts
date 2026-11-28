@@ -4,7 +4,7 @@ import { STALE_THRESHOLD_MS } from '@/domain/integrity/freshness';
 import type { FetchResult, HttpFetcherPort } from '@/domain/integrity/ports';
 import type { PriceTick } from '@/domain/math/outlierGuard';
 import { InMemorySnapshotCache } from '@/infrastructure/cache/inMemoryCache';
-import { fetchWithIntegrity } from './fetchWithIntegrity';
+import { fetchWithIntegrity, runWithIntegrity } from './fetchWithIntegrity';
 
 const quoteSchema = z.object({ price: z.number() });
 type Quote = z.infer<typeof quoteSchema>;
@@ -138,5 +138,50 @@ describe('fetchWithIntegrity', () => {
     expect(outcome.state.canRecommendArbitrage).toBe(false);
     expect(outcome.state.snapshot).toBeNull();
     expect(outcome.acceptedTick).toBeNull();
+  });
+});
+
+describe('runWithIntegrity', () => {
+  it('supports multi-endpoint custom fetchData callbacks with outlier guard and SWR cache fallback', async () => {
+    const cache = new InMemorySnapshotCache();
+
+    const freshOutcome = await runWithIntegrity({
+      sourceId: 'crypto:ADA',
+      fetchData: () => Promise.resolve({ ok: true, data: { markPrice: 102 } }),
+      extractPrice: (d) => d.markPrice,
+      baseline,
+      cache,
+      now: () => 6_500,
+    });
+
+    expect(freshOutcome.state.status).toBe('FRESH');
+    expect(freshOutcome.state.canRecommendArbitrage).toBe(true);
+    expect(freshOutcome.acceptedTick).toEqual({ value: 102, timestampMs: 6_500 });
+
+    const outlierOutcome = await runWithIntegrity({
+      sourceId: 'crypto:ADA',
+      fetchData: () => Promise.resolve({ ok: true, data: { markPrice: 180 } }),
+      extractPrice: (d) => d.markPrice,
+      baseline,
+      cache,
+      now: () => 6_700,
+    });
+
+    expect(outlierOutcome.state.status).toBe('ANOMALY_BLOCKED');
+    expect(outlierOutcome.state.canRecommendArbitrage).toBe(false);
+    expect(outlierOutcome.state.snapshot?.data).toEqual({ markPrice: 102 });
+
+    const fallbackOutcome = await runWithIntegrity({
+      sourceId: 'crypto:ADA',
+      fetchData: () => Promise.resolve({ ok: false, code: 'HTTP_ERROR', message: 'HTTP 503' }),
+      extractPrice: (d: { markPrice: number }) => d.markPrice,
+      baseline,
+      cache,
+      now: () => 7_000,
+    });
+
+    expect(fallbackOutcome.state.status).toBe('OFFLINE_FALLBACK');
+    expect(fallbackOutcome.state.canRecommendArbitrage).toBe(false);
+    expect(fallbackOutcome.state.snapshot?.data).toEqual({ markPrice: 102 });
   });
 });

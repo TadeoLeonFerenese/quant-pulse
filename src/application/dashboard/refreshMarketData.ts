@@ -1,0 +1,150 @@
+import {
+  runWithIntegrity,
+  type FetchWithIntegrityOutcome,
+} from '@/application/integrity/fetchWithIntegrity';
+import { useCryptoStore } from '@/application/stores/useCryptoStore';
+import { useIntegrityStore } from '@/application/stores/useIntegrityStore';
+import { useMacroStore } from '@/application/stores/useMacroStore';
+import { usePixStore } from '@/application/stores/usePixStore';
+import { normalizeCryptoSymbol, type CryptoMarketSnapshot } from '@/domain/crypto/types';
+import type { HttpFetcherPort, SnapshotCachePort } from '@/domain/integrity/ports';
+import type { FxQuoteMap } from '@/domain/macro/types';
+import { calculateSpreadPct } from '@/domain/math/macroArbitrage';
+import { rankPixProviders } from '@/domain/math/pixArbitrage';
+import type { PixProviderQuote } from '@/domain/pix/types';
+import { fetchBinanceCryptoSnapshot } from '@/infrastructure/feeds/binanceClient';
+import { fetchComparaPixQuotes } from '@/infrastructure/feeds/comparaPixClient';
+import { fetchDolarApiQuotes } from '@/infrastructure/feeds/dolarApiClient';
+
+export const MACRO_SOURCE_ID = 'macro:dolarapi';
+export const PIX_SOURCE_ID = 'pix:comparapix';
+export const cryptoSourceId = (symbol: string): string => `crypto:${normalizeCryptoSymbol(symbol)}`;
+
+export interface RefreshMarketDataDeps {
+  readonly fetcher: HttpFetcherPort;
+  readonly cache: SnapshotCachePort;
+  readonly now?: () => number;
+  readonly timeoutMs?: number;
+  readonly staleThresholdMs?: number;
+}
+
+export interface RefreshAllMarketDataOutcome {
+  readonly macro: FetchWithIntegrityOutcome<FxQuoteMap>;
+  readonly pix: FetchWithIntegrityOutcome<readonly PixProviderQuote[]>;
+  readonly crypto: readonly FetchWithIntegrityOutcome<CryptoMarketSnapshot>[];
+}
+
+function extractRepresentativePixRate(providers: readonly PixProviderQuote[]): number {
+  const arsRanking = rankPixProviders(providers, 'ARS');
+  if (arsRanking.status === 'READY') {
+    return arsRanking.cheapest.rate;
+  }
+  const usdtRanking = rankPixProviders(providers, 'USDT');
+  if (usdtRanking.status === 'READY') {
+    return usdtRanking.cheapest.rate;
+  }
+  return Number.NaN;
+}
+
+export async function refreshMacroFeed(
+  deps: RefreshMarketDataDeps,
+): Promise<FetchWithIntegrityOutcome<FxQuoteMap>> {
+  const baseline = useIntegrityStore.getState().baselines[MACRO_SOURCE_ID] ?? [];
+
+  const outcome = await runWithIntegrity<FxQuoteMap>({
+    sourceId: MACRO_SOURCE_ID,
+    fetchData: () => fetchDolarApiQuotes(deps.fetcher, deps.timeoutMs),
+    extractPrice: (quotes) => quotes.MEP.ask,
+    baseline,
+    cache: deps.cache,
+    ...(deps.now !== undefined ? { now: deps.now } : {}),
+    ...(deps.staleThresholdMs !== undefined ? { staleThresholdMs: deps.staleThresholdMs } : {}),
+  });
+
+  useIntegrityStore.getState().recordOutcome(outcome.state, outcome.acceptedTick);
+
+  if (outcome.state.snapshot !== null) {
+    const quotes = outcome.state.snapshot.data;
+    useMacroStore.getState().setQuotes(quotes);
+
+    if (outcome.state.status === 'FRESH') {
+      const blueGap = calculateSpreadPct(quotes.BLUE.ask, quotes.MEP.ask);
+      const criptoGap = calculateSpreadPct(quotes.CRIPTO.ask, quotes.MEP.ask);
+      if (blueGap !== null && criptoGap !== null) {
+        useMacroStore.getState().appendGapSample(blueGap, criptoGap);
+      }
+    }
+  }
+
+  return outcome;
+}
+
+export async function refreshCryptoSymbol(
+  rawSymbol: string,
+  deps: RefreshMarketDataDeps,
+): Promise<FetchWithIntegrityOutcome<CryptoMarketSnapshot>> {
+  const symbol = normalizeCryptoSymbol(rawSymbol);
+  const sourceId = cryptoSourceId(symbol);
+  const baseline = useIntegrityStore.getState().baselines[sourceId] ?? [];
+  const previousOpenInterest = useCryptoStore.getState().snapshots[symbol]?.openInterest;
+
+  const outcome = await runWithIntegrity<CryptoMarketSnapshot>({
+    sourceId,
+    fetchData: () =>
+      fetchBinanceCryptoSnapshot(symbol, deps.fetcher, {
+        ...(previousOpenInterest !== undefined ? { previousOpenInterest } : {}),
+        ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}),
+      }),
+    extractPrice: (snapshot) => snapshot.markPrice,
+    baseline,
+    cache: deps.cache,
+    ...(deps.now !== undefined ? { now: deps.now } : {}),
+    ...(deps.staleThresholdMs !== undefined ? { staleThresholdMs: deps.staleThresholdMs } : {}),
+  });
+
+  useIntegrityStore.getState().recordOutcome(outcome.state, outcome.acceptedTick);
+
+  if (outcome.state.snapshot !== null) {
+    useCryptoStore.getState().setSnapshot(outcome.state.snapshot.data);
+  }
+
+  return outcome;
+}
+
+export async function refreshPixFeed(
+  deps: RefreshMarketDataDeps,
+): Promise<FetchWithIntegrityOutcome<readonly PixProviderQuote[]>> {
+  const baseline = useIntegrityStore.getState().baselines[PIX_SOURCE_ID] ?? [];
+
+  const outcome = await runWithIntegrity<readonly PixProviderQuote[]>({
+    sourceId: PIX_SOURCE_ID,
+    fetchData: () => fetchComparaPixQuotes(deps.fetcher, deps.timeoutMs),
+    extractPrice: extractRepresentativePixRate,
+    baseline,
+    cache: deps.cache,
+    ...(deps.now !== undefined ? { now: deps.now } : {}),
+    ...(deps.staleThresholdMs !== undefined ? { staleThresholdMs: deps.staleThresholdMs } : {}),
+  });
+
+  useIntegrityStore.getState().recordOutcome(outcome.state, outcome.acceptedTick);
+
+  if (outcome.state.snapshot !== null) {
+    usePixStore.getState().setProviders(outcome.state.snapshot.data);
+  }
+
+  return outcome;
+}
+
+export async function refreshAllMarketData(
+  deps: RefreshMarketDataDeps,
+): Promise<RefreshAllMarketDataOutcome> {
+  const watchlist = [...useCryptoStore.getState().watchlist];
+
+  const [macro, pix, crypto] = await Promise.all([
+    refreshMacroFeed(deps),
+    refreshPixFeed(deps),
+    Promise.all(watchlist.map((symbol) => refreshCryptoSymbol(symbol, deps))),
+  ]);
+
+  return { macro, pix, crypto };
+}

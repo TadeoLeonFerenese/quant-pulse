@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildCarryTradeInput,
   calculateImplicitDollar,
   calculateNetCarryTrade,
   calculateRollingGapZScore,
   calculateSpreadPct,
   DEFAULT_CONVERGENCE_Z_THRESHOLD,
+  simulateCarryTrade,
+  type CarryTradeSimulationInput,
 } from './macroArbitrage';
 
 describe('calculateImplicitDollar', () => {
@@ -213,5 +216,74 @@ describe('calculateRollingGapZScore', () => {
 
     const poisoned = [...alternatingGaps(29), Number.NaN];
     expect(calculateRollingGapZScore(poisoned, 0.05, 30)).toEqual({ status: 'INVALID_INPUT' });
+  });
+});
+
+describe('buildCarryTradeInput & simulateCarryTrade', () => {
+  const baseSim: CarryTradeSimulationInput = {
+    amount: 1_000,
+    currency: 'USD',
+    rateKind: 'TNA',
+    annualRatePct: 48,
+    horizonDays: 30,
+    entryUsdRate: 1_200,
+    expectedDevaluationPct: 0.83,
+    brokerFeePct: 0.5,
+    slippagePct: 0.2,
+  };
+
+  it('converts USD and ARS simulator inputs into normalized CarryTradeInput and delegates to calculateNetCarryTrade', () => {
+    const usdInput = buildCarryTradeInput(baseSim);
+    expect(usdInput).toEqual({
+      capitalArs: 1_200_000,
+      rate: { kind: 'TNA', annualRate: 0.48 },
+      horizonDays: 30,
+      entryUsdRate: 1_200,
+      projectedExitUsdRate: 1_200 * 1.0083,
+      brokerFeeRate: 0.005,
+      slippageRate: 0.002,
+    });
+
+    const usdResult = simulateCarryTrade(baseSim);
+    expect(usdResult).not.toBeNull();
+    expect(usdResult?.initialUsd).toBe(1_000);
+    expect(usdResult?.verdict).toBe('FAVORS_CARRY');
+
+    const arsResult = simulateCarryTrade({
+      ...baseSim,
+      amount: 1_200_000,
+      currency: 'ARS',
+      rateKind: 'TEA',
+      annualRatePct: 40,
+      expectedDevaluationPct: 10,
+    });
+    expect(arsResult).not.toBeNull();
+    expect(arsResult?.initialUsd).toBe(1_000);
+    expect(arsResult?.verdict).toBe('FAVORS_DOLLAR');
+  });
+
+  it('supports negative expected devaluation (ARS appreciation) as long as > -100%', () => {
+    const res = simulateCarryTrade({
+      ...baseSim,
+      expectedDevaluationPct: -5,
+    });
+    expect(res).not.toBeNull();
+    expect(res?.verdict).toBe('FAVORS_CARRY');
+  });
+
+  it('returns null for invalid amount, horizon, rates, devaluation <= -100%, or friction >= 100%', () => {
+    expect(simulateCarryTrade({ ...baseSim, amount: 0 })).toBeNull();
+    expect(simulateCarryTrade({ ...baseSim, amount: Number.NaN })).toBeNull();
+    expect(simulateCarryTrade({ ...baseSim, horizonDays: 0 })).toBeNull();
+    expect(simulateCarryTrade({ ...baseSim, entryUsdRate: -100 })).toBeNull();
+    expect(simulateCarryTrade({ ...baseSim, annualRatePct: Number.POSITIVE_INFINITY })).toBeNull();
+    expect(simulateCarryTrade({ ...baseSim, annualRatePct: -100 })).toBeNull();
+    expect(simulateCarryTrade({ ...baseSim, expectedDevaluationPct: Number.NaN })).toBeNull();
+    expect(simulateCarryTrade({ ...baseSim, expectedDevaluationPct: -100 })).toBeNull();
+    expect(simulateCarryTrade({ ...baseSim, brokerFeePct: -0.1 })).toBeNull();
+    expect(simulateCarryTrade({ ...baseSim, brokerFeePct: Number.NaN })).toBeNull();
+    expect(simulateCarryTrade({ ...baseSim, slippagePct: -0.1 })).toBeNull();
+    expect(simulateCarryTrade({ ...baseSim, slippagePct: Number.POSITIVE_INFINITY })).toBeNull();
+    expect(simulateCarryTrade({ ...baseSim, brokerFeePct: 60, slippagePct: 40 })).toBeNull();
   });
 });
