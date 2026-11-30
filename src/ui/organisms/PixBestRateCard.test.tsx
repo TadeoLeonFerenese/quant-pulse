@@ -11,6 +11,7 @@ const sixProviders: readonly PixProviderQuote[] = [
     displayName: 'Fiwind',
     isPix: true,
     brlArs: 215.4,
+    brlUsd: null,
     brlUsdt: 0.188,
     url: 'https://fiwind.io',
     logoUrl: null,
@@ -20,6 +21,7 @@ const sixProviders: readonly PixProviderQuote[] = [
     displayName: 'Belo',
     isPix: true,
     brlArs: 217.0,
+    brlUsd: null,
     brlUsdt: 0.19,
     url: 'https://belo.app',
     logoUrl: null,
@@ -29,6 +31,7 @@ const sixProviders: readonly PixProviderQuote[] = [
     displayName: 'Lemon',
     isPix: true,
     brlArs: 218.5,
+    brlUsd: 0.186,
     brlUsdt: 0.191,
     url: 'https://lemon.me',
     logoUrl: null,
@@ -38,6 +41,7 @@ const sixProviders: readonly PixProviderQuote[] = [
     displayName: 'AstroPay',
     isPix: true,
     brlArs: 220.0,
+    brlUsd: 0.1853,
     brlUsdt: 0.193,
     url: null,
     logoUrl: null,
@@ -47,6 +51,7 @@ const sixProviders: readonly PixProviderQuote[] = [
     displayName: 'Takenos',
     isPix: true,
     brlArs: 221.5,
+    brlUsd: 0.1815,
     brlUsdt: 0.195,
     url: 'https://takenos.com',
     logoUrl: null,
@@ -56,6 +61,7 @@ const sixProviders: readonly PixProviderQuote[] = [
     displayName: 'Cocos',
     isPix: true,
     brlArs: 223.0,
+    brlUsd: 0.193,
     brlUsdt: 0.197,
     url: 'https://cocos.capital',
     logoUrl: null,
@@ -86,7 +92,7 @@ describe('PixBestRateCard', () => {
     }
   });
 
-  it('renders cheapest wallet, savings vs average, adaptive 3/10 pagination, ARS/USDT toggle, and safe https:// links', async () => {
+  it('renders cheapest wallet, provider count, adaptive 3/10 pagination, ARS/USD/USDT toggle, and safe https:// links', async () => {
     stubMatchMedia(false);
     const user = userEvent.setup();
     const onChangeCurrency = vi.fn();
@@ -103,11 +109,12 @@ describe('PixBestRateCard', () => {
 
     expect(container.querySelector('section')?.className).toContain('h-fit');
     expect(screen.getByText('Más barato hoy: Fiwind')).toBeInTheDocument();
+    expect(screen.getByText('6 billeteras')).toBeInTheDocument();
     expect(screen.getByText(/vs promedio/i)).toBeInTheDocument();
 
-    // Mobile caps at 3 items initially
+    // Mobile caps at 3 items initially and displays remaining count
     expect(container.querySelectorAll('[data-provider]')).toHaveLength(3);
-    const expandBtn = screen.getByRole('button', { name: 'Ver más' });
+    const expandBtn = screen.getByRole('button', { name: 'Ver más (3)' });
     expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
 
     // Every rendered external link uses strict https:// + target="_blank" + rel="noopener noreferrer"
@@ -125,17 +132,31 @@ describe('PixBestRateCard', () => {
       'true',
     );
 
-    // Switch currency
+    // Switch currency to USD and USDT
+    const usdBtn = screen.getByRole('button', { name: 'USD' });
+    expect(usdBtn.className).toContain('h-9');
+    await user.click(usdBtn);
+    expect(onChangeCurrency).toHaveBeenCalledWith('USD');
+
     const usdtBtn = screen.getByRole('button', { name: 'USDT' });
     expect(usdtBtn.className).toContain('h-9');
     await user.click(usdtBtn);
     expect(onChangeCurrency).toHaveBeenCalledWith('USDT');
 
+    // Render USD ranking -> Takenos leads
+    const evalUsd = evaluatePixSignal({
+      providers: sixProviders,
+      currency: 'USD',
+      canRecommend: true,
+    });
+    rerender(<PixBestRateCard evaluation={evalUsd} onChangeCurrency={onChangeCurrency} />);
+    expect(screen.getByText('Más barato hoy: Takenos')).toBeInTheDocument();
+
     // Desktop shows all 6 immediately (<= 10)
     stubMatchMedia(true);
     rerender(<PixBestRateCard evaluation={evalArs} onChangeCurrency={onChangeCurrency} />);
     expect(container.querySelectorAll('[data-provider]')).toHaveLength(6);
-    expect(screen.queryByRole('button', { name: 'Ver más' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ver más/i })).not.toBeInTheDocument();
   });
 
   it('renders NO_DATA empty state and strict fail-closed BLOCKED state without active cheapest recommendation', () => {

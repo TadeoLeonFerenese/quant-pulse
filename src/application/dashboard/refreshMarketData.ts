@@ -40,6 +40,10 @@ function extractRepresentativePixRate(providers: readonly PixProviderQuote[]): n
   if (arsRanking.status === 'READY') {
     return arsRanking.cheapest.rate;
   }
+  const usdRanking = rankPixProviders(providers, 'USD');
+  if (usdRanking.status === 'READY') {
+    return usdRanking.cheapest.rate;
+  }
   const usdtRanking = rankPixProviders(providers, 'USDT');
   if (usdtRanking.status === 'READY') {
     return usdtRanking.cheapest.rate;

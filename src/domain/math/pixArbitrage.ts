@@ -1,10 +1,11 @@
-export type PixQuoteCurrency = 'ARS' | 'USDT';
+export type PixQuoteCurrency = 'ARS' | 'USD' | 'USDT';
 
 export interface PixProviderRateInput {
   readonly slug: string;
   readonly displayName: string;
   readonly isPix: boolean;
   readonly brlArs: number | null;
+  readonly brlUsd: number | null;
   readonly brlUsdt: number | null;
   readonly url: string | null;
 }
@@ -52,7 +53,12 @@ export function rankPixProviders(
     if (!provider.isPix) {
       continue;
     }
-    const rawRate = currency === 'ARS' ? provider.brlArs : provider.brlUsdt;
+    const rawRate =
+      currency === 'ARS'
+        ? provider.brlArs
+        : currency === 'USD'
+          ? provider.brlUsd
+          : provider.brlUsdt;
     if (!isPositiveFinite(rawRate)) {
       continue;
     }

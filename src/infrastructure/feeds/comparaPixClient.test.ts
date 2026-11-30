@@ -20,8 +20,15 @@ describe('fetchComparaPixQuotes', () => {
         updatedAt: '2026-11-30T12:50:01.918Z',
         stale: false,
       },
+      takenos: {
+        quotes: [{ symbol: 'BRLUSD', buy: 0.1859, sell: 0.1859 }],
+        logo: 'https://images.compara.ar/takenos.png',
+        url: 'https://takenos.go.link/?adj_t=1ptq1hru',
+        isPix: true,
+        stale: false,
+      },
       'banco-icbc': {
-        quotes: [{ symbol: 'BRLUSD', buy: 0.185 }],
+        quotes: [{ symbol: 'BRLUSD', buy: 0.1865 }],
         logo: 'https://images.compara.ar/banco-icbc.svg',
         url: 'https://www.icbc.com.ar/',
         name: 'ICBC',
@@ -70,12 +77,25 @@ describe('fetchComparaPixQuotes', () => {
       displayName: 'Fiwind',
       isPix: true,
       brlArs: 322.18,
+      brlUsd: null,
       brlUsdt: 0.184633,
       url: 'https://www.fiwind.io/?ref=comparapix',
       logoUrl: 'https://images.compara.ar/fiwind.png',
     });
 
+    expect(bySlug.get('takenos')).toEqual({
+      slug: 'takenos',
+      displayName: 'Takenos',
+      isPix: true,
+      brlArs: null,
+      brlUsd: 0.1859,
+      brlUsdt: null,
+      url: 'https://takenos.go.link/?adj_t=1ptq1hru',
+      logoUrl: 'https://images.compara.ar/takenos.png',
+    });
+
     expect(bySlug.get('banco-icbc')?.displayName).toBe('ICBC');
+    expect(bySlug.get('banco-icbc')?.brlUsd).toBe(0.1865);
     expect(bySlug.get('banco-icbc')?.brlUsdt).toBeNull();
 
     expect(bySlug.get('mercado-pago')).toEqual({
@@ -83,6 +103,7 @@ describe('fetchComparaPixQuotes', () => {
       displayName: 'Mercado Pago',
       isPix: true,
       brlArs: 323.93,
+      brlUsd: null,
       brlUsdt: null,
       url: null,
       logoUrl: null,
@@ -90,15 +111,17 @@ describe('fetchComparaPixQuotes', () => {
 
     // Stale provider rates are excluded fail-closed
     expect(bySlug.get('wayni')?.brlArs).toBeNull();
+    expect(bySlug.get('wayni')?.brlUsd).toBeNull();
     expect(bySlug.get('wayni')?.brlUsdt).toBeNull();
     expect(bySlug.get('real-tarjeta')?.isPix).toBe(false);
   });
 
-  it('also supports flat legacy BRLARS/BRLUSDT fields as fallback', async () => {
+  it('also supports flat legacy BRLARS/BRLUSD/BRLUSDT fields as fallback', async () => {
     const legacyPayload = {
       'astro-pay': {
         isPix: true,
         BRLARS: 315.5,
+        BRLUSD: 0.184,
         BRLUSDT: 0.182,
         url: 'https://astropay.com',
       },
@@ -117,6 +140,7 @@ describe('fetchComparaPixQuotes', () => {
       displayName: 'Astro Pay',
       isPix: true,
       brlArs: 315.5,
+      brlUsd: 0.184,
       brlUsdt: 0.182,
       url: 'https://astropay.com',
       logoUrl: null,

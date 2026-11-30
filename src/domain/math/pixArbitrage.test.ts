@@ -6,6 +6,7 @@ const makeProvider = (
 ): PixProviderRateInput => ({
   isPix: true,
   brlArs: null,
+  brlUsd: null,
   brlUsdt: null,
   url: `https://${overrides.slug}.example`,
   ...overrides,
@@ -141,5 +142,23 @@ describe('rankPixProviders', () => {
       status: 'NO_QUOTES',
       currency: 'USDT',
     });
+  });
+
+  it('ranks valid USD providers (e.g. ARQ, Binance, Takenos) ascending and computes savings', () => {
+    const usdProviders: readonly PixProviderRateInput[] = [
+      makeProvider({ slug: 'takenos', displayName: 'Takenos', brlUsd: 0.1859 }),
+      makeProvider({ slug: 'arq', displayName: 'Arq', brlUsd: 0.1816 }),
+      makeProvider({ slug: 'binance', displayName: 'Binance', brlUsd: 0.1828 }),
+      makeProvider({ slug: 'only-ars', displayName: 'Only ARS', brlArs: 320.0, brlUsd: null }),
+    ];
+
+    const result = rankPixProviders(usdProviders, 'USD');
+    expect(result.status).toBe('READY');
+    if (result.status !== 'READY') return;
+
+    expect(result.currency).toBe('USD');
+    expect(result.ranked.map((p) => p.slug)).toEqual(['arq', 'binance', 'takenos']);
+    expect(result.cheapest.slug).toBe('arq');
+    expect(result.mostExpensive.slug).toBe('takenos');
   });
 });

@@ -48,6 +48,7 @@ const rawComparaPixEntrySchema = z.object({
   stale: z.boolean().optional(),
   quotes: z.array(rawQuoteItemSchema).optional(),
   BRLARS: z.number().nullable().optional(),
+  BRLUSD: z.number().nullable().optional(),
   BRLUSDT: z.number().nullable().optional(),
   url: z.string().nullable().optional(),
   logo: z.string().nullable().optional(),
@@ -56,7 +57,7 @@ const rawComparaPixEntrySchema = z.object({
 
 function extractRateFromEntry(
   raw: z.infer<typeof rawComparaPixEntrySchema>,
-  symbol: 'BRLARS' | 'BRLUSDT',
+  symbol: 'BRLARS' | 'BRLUSD' | 'BRLUSDT',
 ): number | null {
   if (raw.stale === true) {
     return null;
@@ -69,7 +70,9 @@ function extractRateFromEntry(
     }
   }
 
-  return normalizePositiveRate(symbol === 'BRLARS' ? raw.BRLARS : raw.BRLUSDT);
+  const legacyValue =
+    symbol === 'BRLARS' ? raw.BRLARS : symbol === 'BRLUSD' ? raw.BRLUSD : raw.BRLUSDT;
+  return normalizePositiveRate(legacyValue);
 }
 
 export const comparaPixQuotesSchema = z
@@ -81,9 +84,10 @@ export const comparaPixQuotesSchema = z
     for (const [slug, raw] of Object.entries(entries)) {
       const isPix = raw.isPix === true;
       const brlArs = extractRateFromEntry(raw, 'BRLARS');
+      const brlUsd = extractRateFromEntry(raw, 'BRLUSD');
       const brlUsdt = extractRateFromEntry(raw, 'BRLUSDT');
 
-      if (isPix && (brlArs !== null || brlUsdt !== null)) {
+      if (isPix && (brlArs !== null || brlUsd !== null || brlUsdt !== null)) {
         validPixCount += 1;
       }
 
@@ -95,6 +99,7 @@ export const comparaPixQuotesSchema = z
         displayName,
         isPix,
         brlArs,
+        brlUsd,
         brlUsdt,
         url: sanitizeHttpsUrl(raw.url),
         logoUrl: sanitizeHttpsUrl(raw.logo),
