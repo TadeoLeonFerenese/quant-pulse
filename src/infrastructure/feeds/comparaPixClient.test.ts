@@ -7,44 +7,51 @@ describe('fetchComparaPixQuotes', () => {
     expect(COMPARA_PIX_API_URL).toBe('https://api.comparapix.ar/quotes');
   });
 
-  it('parses valid dictionary defensively, formats slug names, handles null/missing fields, and sanitizes URLs strictly to https://', async () => {
-    const payload = {
+  it('parses the live ComparaPix quotes[] structure, ignores stale entries, preserves non-PIX flag, and sanitizes URLs strictly to https://', async () => {
+    const livePayload = {
       fiwind: {
+        quotes: [
+          { symbol: 'BRLUSDT', buy: 0.184633, sell: 0.174673, spread: 0.0099 },
+          { symbol: 'BRLARS', buy: 322.18, sell: 301.31, spread: 20.87 },
+        ],
+        logo: 'https://images.compara.ar/fiwind.png',
+        url: 'https://www.fiwind.io/?ref=comparapix',
         isPix: true,
-        BRLARS: 215.4,
-        BRLUSDT: null,
-        url: 'https://fiwind.io',
-        logo: 'https://comparapix.ar/logos/fiwind.png',
+        updatedAt: '2026-11-30T12:50:01.918Z',
+        stale: false,
       },
-      mercado_pago: {
+      'banco-icbc': {
+        quotes: [{ symbol: 'BRLUSD', buy: 0.185 }],
+        logo: 'https://images.compara.ar/banco-icbc.svg',
+        url: 'https://www.icbc.com.ar/',
+        name: 'ICBC',
         isPix: true,
-        BRLARS: 221.8,
-        BRLUSDT: 0.192,
-        url: 'http://insecure.test/pay',
+        stale: false,
+      },
+      'mercado-pago': {
+        quotes: [{ symbol: 'BRLARS', buy: 323.93 }],
         logo: 'javascript:alert(1)',
-      },
-      'astro-pay': {
+        url: 'http://insecure.test/pay',
         isPix: true,
-        BRLUSDT: 0.189,
-        url: 'javascript:alert(1)',
+        stale: false,
       },
-      named_wallet: {
+      wayni: {
+        quotes: [{ symbol: 'BRLARS', buy: 300.0 }],
+        url: 'https://pix.waynimovil.ar/',
         isPix: true,
-        name: 'Belo App',
-        BRLARS: 218.0,
-        BRLUSDT: 0.19,
-        url: 'https://belo.app',
+        stale: true,
       },
-      non_pix_wallet: {
+      'real-tarjeta': {
+        quotes: [{ symbol: 'BRLARS', buy: 391.3 }],
+        url: 'https://www.dolarito.ar/cotizacion/real-hoy',
         isPix: false,
-        BRLARS: 190.0,
-        url: 'https://ignored.example',
+        stale: false,
       },
     };
 
     const fetchSpy = vi
       .fn<typeof fetch>()
-      .mockResolvedValue(new Response(JSON.stringify(payload), { status: 200 }));
+      .mockResolvedValue(new Response(JSON.stringify(livePayload), { status: 200 }));
 
     const result = await fetchComparaPixQuotes(createSafeFetcher(fetchSpy));
 
@@ -62,46 +69,79 @@ describe('fetchComparaPixQuotes', () => {
       slug: 'fiwind',
       displayName: 'Fiwind',
       isPix: true,
-      brlArs: 215.4,
-      brlUsdt: null,
-      url: 'https://fiwind.io',
-      logoUrl: 'https://comparapix.ar/logos/fiwind.png',
+      brlArs: 322.18,
+      brlUsdt: 0.184633,
+      url: 'https://www.fiwind.io/?ref=comparapix',
+      logoUrl: 'https://images.compara.ar/fiwind.png',
     });
 
-    expect(bySlug.get('mercado_pago')).toEqual({
-      slug: 'mercado_pago',
+    expect(bySlug.get('banco-icbc')?.displayName).toBe('ICBC');
+    expect(bySlug.get('banco-icbc')?.brlUsdt).toBeNull();
+
+    expect(bySlug.get('mercado-pago')).toEqual({
+      slug: 'mercado-pago',
       displayName: 'Mercado Pago',
       isPix: true,
-      brlArs: 221.8,
-      brlUsdt: 0.192,
+      brlArs: 323.93,
+      brlUsdt: null,
       url: null,
       logoUrl: null,
     });
 
-    expect(bySlug.get('astro-pay')).toEqual({
+    // Stale provider rates are excluded fail-closed
+    expect(bySlug.get('wayni')?.brlArs).toBeNull();
+    expect(bySlug.get('wayni')?.brlUsdt).toBeNull();
+    expect(bySlug.get('real-tarjeta')?.isPix).toBe(false);
+  });
+
+  it('also supports flat legacy BRLARS/BRLUSDT fields as fallback', async () => {
+    const legacyPayload = {
+      'astro-pay': {
+        isPix: true,
+        BRLARS: 315.5,
+        BRLUSDT: 0.182,
+        url: 'https://astropay.com',
+      },
+    };
+
+    const fetchSpy = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(JSON.stringify(legacyPayload), { status: 200 }));
+
+    const result = await fetchComparaPixQuotes(createSafeFetcher(fetchSpy));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.data[0]).toEqual({
       slug: 'astro-pay',
       displayName: 'Astro Pay',
       isPix: true,
-      brlArs: null,
-      brlUsdt: 0.189,
-      url: null,
+      brlArs: 315.5,
+      brlUsdt: 0.182,
+      url: 'https://astropay.com',
       logoUrl: null,
     });
-
-    expect(bySlug.get('named_wallet')?.displayName).toBe('Belo App');
-    expect(bySlug.get('non_pix_wallet')?.isPix).toBe(false);
   });
 
-  it('rejects empty payloads, non-object payloads, or dictionaries with zero valid isPix positive entries as INVALID_PAYLOAD', async () => {
+  it('rejects empty payloads, stale-only payloads, or dictionaries with zero valid isPix positive entries as INVALID_PAYLOAD', async () => {
     const badPayloads: readonly unknown[] = [
       {},
       [],
       {
-        non_pix: { isPix: false, BRLARS: 215.0, url: 'https://ok.test' },
+        non_pix: { isPix: false, quotes: [{ symbol: 'BRLARS', buy: 215.0 }] },
       },
       {
-        zero_pix: { isPix: true, BRLARS: 0, BRLUSDT: -1, url: 'https://ok.test' },
-        null_pix: { isPix: true, BRLARS: null, BRLUSDT: null },
+        stale_only: { isPix: true, stale: true, quotes: [{ symbol: 'BRLARS', buy: 310.0 }] },
+      },
+      {
+        zero_pix: {
+          isPix: true,
+          quotes: [
+            { symbol: 'BRLARS', buy: 0 },
+            { symbol: 'BRLUSDT', buy: -1 },
+          ],
+        },
+        null_pix: { isPix: true, quotes: [] },
       },
     ];
 

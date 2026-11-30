@@ -37,14 +37,40 @@ export function formatPixSlugName(slug: string): string {
   return formatted.length > 0 ? formatted : slug;
 }
 
+const rawQuoteItemSchema = z.object({
+  symbol: z.string(),
+  buy: z.number().nullable().optional(),
+  sell: z.number().nullable().optional(),
+});
+
 const rawComparaPixEntrySchema = z.object({
   isPix: z.boolean().optional(),
+  stale: z.boolean().optional(),
+  quotes: z.array(rawQuoteItemSchema).optional(),
   BRLARS: z.number().nullable().optional(),
   BRLUSDT: z.number().nullable().optional(),
   url: z.string().nullable().optional(),
   logo: z.string().nullable().optional(),
   name: z.string().nullable().optional(),
 });
+
+function extractRateFromEntry(
+  raw: z.infer<typeof rawComparaPixEntrySchema>,
+  symbol: 'BRLARS' | 'BRLUSDT',
+): number | null {
+  if (raw.stale === true) {
+    return null;
+  }
+
+  if (raw.quotes !== undefined) {
+    const matched = raw.quotes.find((item) => item.symbol.toUpperCase() === symbol);
+    if (matched !== undefined) {
+      return normalizePositiveRate(matched.buy);
+    }
+  }
+
+  return normalizePositiveRate(symbol === 'BRLARS' ? raw.BRLARS : raw.BRLUSDT);
+}
 
 export const comparaPixQuotesSchema = z
   .record(z.string(), rawComparaPixEntrySchema)
@@ -54,8 +80,8 @@ export const comparaPixQuotesSchema = z
 
     for (const [slug, raw] of Object.entries(entries)) {
       const isPix = raw.isPix === true;
-      const brlArs = normalizePositiveRate(raw.BRLARS);
-      const brlUsdt = normalizePositiveRate(raw.BRLUSDT);
+      const brlArs = extractRateFromEntry(raw, 'BRLARS');
+      const brlUsdt = extractRateFromEntry(raw, 'BRLUSDT');
 
       if (isPix && (brlArs !== null || brlUsdt !== null)) {
         validPixCount += 1;

@@ -6,6 +6,7 @@ import { IntegrityBadge } from '@/ui/atoms/IntegrityBadge';
 export interface DashboardHeaderProps {
   readonly status: IntegrityStatus;
   readonly capturedAtMs: number | null;
+  readonly isPartial?: boolean;
   readonly isRefreshing: boolean;
   readonly onRefresh: () => void;
 }
@@ -13,6 +14,7 @@ export interface DashboardHeaderProps {
 export function DashboardHeader({
   status,
   capturedAtMs,
+  isPartial = false,
   isRefreshing,
   onRefresh,
 }: DashboardHeaderProps) {
@@ -25,7 +27,7 @@ export function DashboardHeader({
         </h1>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <IntegrityBadge status={status} capturedAtMs={capturedAtMs} />
+        <IntegrityBadge status={status} capturedAtMs={capturedAtMs} isPartial={isPartial} />
         <Button
           variant="secondary"
           size="icon"

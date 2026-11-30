@@ -50,4 +50,21 @@ describe('IntegrityBadge', () => {
       unmount();
     }
   });
+
+  it('renders Parcial instead of Sin conexión when status is OFFLINE_EMPTY with isPartial=true', () => {
+    render(
+      <IntegrityBadge
+        status="OFFLINE_EMPTY"
+        capturedAtMs={fixedUtcMs}
+        timeZone="UTC"
+        isPartial={true}
+      />,
+    );
+
+    const badge = screen.getByRole('status');
+    expect(badge).toHaveAttribute('data-status', 'OFFLINE_EMPTY');
+    expect(badge).toHaveTextContent('Parcial');
+    expect(badge).toHaveTextContent('14:05:09');
+    expect(badge).not.toHaveTextContent('Sin conexión');
+  });
 });

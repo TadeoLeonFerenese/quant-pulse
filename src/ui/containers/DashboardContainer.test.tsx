@@ -46,10 +46,42 @@ const dolarPayload = [
 ];
 
 const pixPayload = {
-  fiwind: { isPix: true, BRLARS: 215.4, BRLUSDT: 0.188, url: 'https://fiwind.io' },
-  belo: { isPix: true, BRLARS: 218.0, BRLUSDT: 0.191, url: 'https://belo.app' },
-  lemon: { isPix: true, BRLARS: 221.0, BRLUSDT: 0.193, url: 'https://lemon.me' },
-  takenos: { isPix: true, BRLARS: 223.0, BRLUSDT: 0.195, url: 'https://takenos.com' },
+  fiwind: {
+    isPix: true,
+    stale: false,
+    quotes: [
+      { symbol: 'BRLARS', buy: 215.4 },
+      { symbol: 'BRLUSDT', buy: 0.188 },
+    ],
+    url: 'https://fiwind.io',
+  },
+  belo: {
+    isPix: true,
+    stale: false,
+    quotes: [
+      { symbol: 'BRLARS', buy: 218.0 },
+      { symbol: 'BRLUSDT', buy: 0.191 },
+    ],
+    url: 'https://belo.app',
+  },
+  lemon: {
+    isPix: true,
+    stale: false,
+    quotes: [
+      { symbol: 'BRLARS', buy: 221.0 },
+      { symbol: 'BRLUSDT', buy: 0.193 },
+    ],
+    url: 'https://lemon.me',
+  },
+  takenos: {
+    isPix: true,
+    stale: false,
+    quotes: [
+      { symbol: 'BRLARS', buy: 223.0 },
+      { symbol: 'BRLUSDT', buy: 0.195 },
+    ],
+    url: 'https://takenos.com',
+  },
 };
 
 const makeKline = (close: string, idx: number) => [
@@ -186,8 +218,10 @@ describe('DashboardContainer', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('PIX');
     });
 
-    // Header badge surfaces worst degraded status
-    expect(screen.getByRole('status')).toHaveAttribute('data-status', 'OFFLINE_EMPTY');
+    // Header badge surfaces worst degraded status with Parcial label since Macro & Crypto are FRESH
+    const headerStatus = screen.getByRole('status');
+    expect(headerStatus).toHaveAttribute('data-status', 'OFFLINE_EMPTY');
+    expect(headerStatus).toHaveTextContent('Parcial');
 
     // Macro & Crypto remain active (NOT blocked)
     expect(screen.queryByText('Bloqueado por integridad')).not.toBeInTheDocument();

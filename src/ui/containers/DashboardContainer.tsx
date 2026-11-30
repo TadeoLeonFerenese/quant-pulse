@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   cryptoSourceId,
@@ -18,6 +19,7 @@ import { selectPixEvaluation, usePixStore } from '@/application/stores/usePixSto
 import type { HttpFetcherPort, SnapshotCachePort } from '@/domain/integrity/ports';
 import { deriveRollingUpsideTarget } from '@/domain/math/cryptoRisk';
 import { IndexedDbSnapshotCache } from '@/infrastructure/cache/indexedDbCache';
+import { createCapacitorNativeFetcher } from '@/infrastructure/http/nativeSafeFetch';
 import { createSafeFetcher } from '@/infrastructure/http/safeFetch';
 import { DashboardHeader } from '@/ui/molecules/DashboardHeader';
 import { DashboardTabs, type DashboardTabId } from '@/ui/molecules/DashboardTabs';
@@ -67,14 +69,20 @@ export function DashboardContainer({
   const cryptoState = useCryptoStore();
   const pixState = usePixStore();
 
-  const deps = useMemo<RefreshMarketDataDeps>(
-    () => ({
-      fetcher: providedFetcher ?? createSafeFetcher(),
+  const deps = useMemo<RefreshMarketDataDeps>(() => {
+    const fetcher = providedFetcher ?? createSafeFetcher();
+    const pixFetcher =
+      providedFetcher === undefined && Capacitor.isNativePlatform()
+        ? createCapacitorNativeFetcher()
+        : undefined;
+
+    return {
+      fetcher,
+      ...(pixFetcher !== undefined ? { pixFetcher } : {}),
       cache: providedCache ?? new IndexedDbSnapshotCache(),
       now,
-    }),
-    [providedFetcher, providedCache, now],
-  );
+    };
+  }, [providedFetcher, providedCache, now]);
 
   const runManualRefresh = useCallback(async () => {
     setIsRefreshing(true);
@@ -105,6 +113,9 @@ export function DashboardContainer({
   }, [autoRefreshOnMount, deps, freshnessIntervalMs, now, pollIntervalMs]);
 
   const globalSummary = selectGlobalIntegritySummary(integrityState);
+  const hasAnyFreshSource = Object.values(integrityState.sources).some(
+    (entry) => entry.status === 'FRESH',
+  );
   const canRecommendMacro = selectCanRecommendSource(integrityState, MACRO_SOURCE_ID);
   const canRecommendPix = selectCanRecommendSource(integrityState, PIX_SOURCE_ID);
 
@@ -145,11 +156,12 @@ export function DashboardContainer({
   }, []);
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-slate-950 text-slate-100">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-slate-950 text-slate-100">
       <div className="mx-auto flex h-full w-full max-w-4xl flex-col gap-3 p-2.5 sm:gap-4 sm:p-6">
         <DashboardHeader
           status={globalSummary.status}
           capturedAtMs={globalSummary.capturedAtMs}
+          isPartial={globalSummary.status === 'OFFLINE_EMPTY' && hasAnyFreshSource}
           isRefreshing={isRefreshing}
           onRefresh={() => {
             void runManualRefresh();

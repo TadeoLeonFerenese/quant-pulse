@@ -5,6 +5,7 @@ export interface IntegrityBadgeProps {
   readonly status: IntegrityStatus;
   readonly capturedAtMs: number | null;
   readonly timeZone?: string;
+  readonly isPartial?: boolean;
 }
 
 const STATUS_META: Record<
@@ -53,8 +54,19 @@ export function formatTimestampToSecond(timestampMs: number, timeZone?: string):
   return new Intl.DateTimeFormat('es-AR', options).format(new Date(timestampMs));
 }
 
-export function IntegrityBadge({ status, capturedAtMs, timeZone }: IntegrityBadgeProps) {
-  const { label, containerClasses, Icon } = STATUS_META[status];
+export function IntegrityBadge({
+  status,
+  capturedAtMs,
+  timeZone,
+  isPartial = false,
+}: IntegrityBadgeProps) {
+  const baseMeta = STATUS_META[status];
+  const showPartial = status === 'OFFLINE_EMPTY' && isPartial;
+  const label = showPartial ? 'Parcial' : baseMeta.label;
+  const containerClasses = showPartial
+    ? 'border-yellow-600/60 bg-yellow-950/60 text-yellow-300'
+    : baseMeta.containerClasses;
+  const Icon = showPartial ? AlertTriangle : baseMeta.Icon;
   const timeText =
     capturedAtMs !== null ? formatTimestampToSecond(capturedAtMs, timeZone) : '--:--:--';
 

@@ -22,6 +22,7 @@ export const cryptoSourceId = (symbol: string): string => `crypto:${normalizeCry
 
 export interface RefreshMarketDataDeps {
   readonly fetcher: HttpFetcherPort;
+  readonly pixFetcher?: HttpFetcherPort;
   readonly cache: SnapshotCachePort;
   readonly now?: () => number;
   readonly timeoutMs?: number;
@@ -118,7 +119,7 @@ export async function refreshPixFeed(
 
   const outcome = await runWithIntegrity<readonly PixProviderQuote[]>({
     sourceId: PIX_SOURCE_ID,
-    fetchData: () => fetchComparaPixQuotes(deps.fetcher, deps.timeoutMs),
+    fetchData: () => fetchComparaPixQuotes(deps.pixFetcher ?? deps.fetcher, deps.timeoutMs),
     extractPrice: extractRepresentativePixRate,
     baseline,
     cache: deps.cache,
