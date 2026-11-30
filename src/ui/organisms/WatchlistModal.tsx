@@ -2,6 +2,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { normalizeCryptoSymbol } from '@/domain/crypto/types';
 import { Button } from '@/ui/atoms/Button';
+import { CryptoIcon, getCryptoMeta } from '@/ui/atoms/CryptoIcon';
 import { FormInput } from '@/ui/atoms/FormInput';
 import { ModalDialog } from '@/ui/molecules/ModalDialog';
 
@@ -77,25 +78,39 @@ export function WatchlistModal({
         </form>
 
         <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
-          {watchlist.map((symbol) => (
-            <div
-              key={symbol}
-              className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2"
-            >
-              <span className="font-mono text-sm font-medium text-slate-100">{symbol}/USDT</span>
-              <Button
-                variant="danger"
-                size="sm"
-                aria-label={`Quitar ${symbol}`}
-                onClick={() => {
-                  onRemoveSymbol(symbol);
-                }}
+          {watchlist.map((symbol) => {
+            const meta = getCryptoMeta(symbol);
+            const hasDistinctName = meta.name.toUpperCase() !== symbol.toUpperCase();
+            return (
+              <div
+                key={symbol}
+                className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2"
               >
-                <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Quitar</span>
-              </Button>
-            </div>
-          ))}
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <CryptoIcon symbol={symbol} size="sm" />
+                  <div className="min-w-0">
+                    <span className="block font-mono text-sm font-medium text-slate-100">
+                      {symbol}/USDT
+                    </span>
+                    {hasDistinctName ? (
+                      <span className="block truncate text-[11px] text-slate-400">{meta.name}</span>
+                    ) : null}
+                  </div>
+                </div>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  aria-label={`Quitar ${symbol}`}
+                  onClick={() => {
+                    onRemoveSymbol(symbol);
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Quitar</span>
+                </Button>
+              </div>
+            );
+          })}
         </div>
       </div>
     </ModalDialog>

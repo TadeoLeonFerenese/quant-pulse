@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronUp, Coins, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import type { CryptoMarketSnapshot, CryptoRiskEvaluation } from '@/domain/crypto/types';
 import { Button } from '@/ui/atoms/Button';
@@ -32,12 +32,20 @@ export function CryptoWatchlistSection({ items, onOpenManageModal }: CryptoWatch
   return (
     <section
       aria-label="Semáforo Cripto"
-      className="h-fit space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 sm:p-5"
+      className="h-fit space-y-3.5 rounded-2xl border border-slate-800 bg-slate-900/75 p-4 sm:p-5"
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-slate-100 sm:text-base">Semáforo Cripto</h2>
-          <p className="text-xs text-slate-400">¿Zona de compra o sobrecalentada?</p>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/12 text-amber-400"
+          >
+            <Coins className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-slate-100 sm:text-base">Semáforo Cripto</h2>
+            <p className="text-xs text-slate-400">¿Zona de compra o sobrecalentada?</p>
+          </div>
         </div>
         <Button variant="secondary" size="sm" onClick={onOpenManageModal}>
           <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -45,7 +53,7 @@ export function CryptoWatchlistSection({ items, onOpenManageModal }: CryptoWatch
         </Button>
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         {visibleItems.map((item) => (
           <CryptoAssetRow
             key={item.symbol}

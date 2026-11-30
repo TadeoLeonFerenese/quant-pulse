@@ -157,7 +157,7 @@ export function DashboardContainer({
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-slate-950 text-slate-100">
-      <div className="mx-auto flex h-full w-full max-w-4xl flex-col gap-3 p-2.5 sm:gap-4 sm:p-6">
+      <div className="mx-auto flex h-full w-full max-w-5xl flex-col gap-3 p-2.5 sm:gap-4 sm:p-6">
         <DashboardHeader
           status={globalSummary.status}
           capturedAtMs={globalSummary.capturedAtMs}
