@@ -103,9 +103,9 @@ The repository MUST define `.github/workflows/android-apk.yml` conforming to the
 - **Job 2 — `build-android-apk`**:
   - MUST declare `needs: quality-gates`.
   - SHOULD skip APK compilation on `pull_request` events (`if: github.event_name != 'pull_request'`) while running on `push` to `main` and manual `workflow_dispatch`.
-  - MUST provision Node `24`, Java `21` (`temurin`), and Android SDK (`android-actions/setup-android@v3`), and SHOULD cache `~/.gradle/caches` and `~/.gradle/wrapper`.
+  - MUST provision Node `24`, Java `21` (`temurin`), and Android SDK (`android-actions/setup-android@v4`), and SHOULD cache `~/.gradle/caches` and `~/.gradle/wrapper`.
   - MUST build the web bundle via `npx vite build` (CI-only; local dev NEVER runs `npm run build`), scaffold Android via `npx cap add android`, execute the deterministic security hardening & self-audit gate (`node scripts/android/hardenAndroidCli.ts --project-dir android`), and compile `./gradlew assembleDebug --no-daemon`.
-  - MUST upload the compiled APK as `quant-pulse-debug.apk` using `actions/upload-artifact@v4` with an explicit versioned artifact name, explicit `retention-days` (e.g. `30`), and `if-no-files-found: error`.
+  - MUST upload the compiled APK as `quant-pulse-debug.apk` using `actions/upload-artifact@v7` with an explicit versioned artifact name, explicit `retention-days` (e.g. `30`), and `if-no-files-found: error`.
 - **Optional Signed Release APK (Zero-Failure When Unconfigured)**:
   - MAY compile `./gradlew assembleRelease --no-daemon` and upload `quant-pulse-release.apk` ONLY when all 4 GitHub Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) are configured.
   - When secrets are absent, the workflow MUST skip release compilation cleanly without failing the job.
@@ -121,7 +121,7 @@ The repository MUST define `.github/workflows/android-apk.yml` conforming to the
 - AND triggers include `push` (`main`), `pull_request`, and `workflow_dispatch`
 - AND job `quality-gates` runs `npm ci`, `npm run typecheck`, `npm run lint`, `npm run format:check`, and `npm run test:coverage`
 - AND job `build-android-apk` declares `needs: quality-gates`, sets up Node `24` and Java `21`, runs `npx vite build`, `npx cap add android`, `node scripts/android/hardenAndroidCli.ts`, and `./gradlew assembleDebug`
-- AND uploads `quant-pulse-debug.apk` via `actions/upload-artifact@v4` with `retention-days` and `if-no-files-found: error`
+- AND uploads `quant-pulse-debug.apk` via `actions/upload-artifact@v7` with `retention-days` and `if-no-files-found: error`
 
 #### Scenario: Optional release signing uses env-only secret binding and guaranteed cleanup
 - GIVEN `.github/workflows/android-apk.yml` includes the optional release APK path

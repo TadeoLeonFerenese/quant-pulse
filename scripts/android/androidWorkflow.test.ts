@@ -96,20 +96,20 @@ describe('.github/workflows/android-apk.yml — fail-closed CI/CD contract', () 
     const workflow = readWorkflow();
     const buildJobSection = workflow.slice(workflow.indexOf('  build-android-apk:'));
 
-    expect(buildJobSection).toContain('actions/setup-node@v4');
+    expect(buildJobSection).toContain('actions/setup-node@v7');
     expect(buildJobSection).toMatch(/node-version:\s*['"]?24['"]?/);
-    expect(buildJobSection).toContain('actions/setup-java@v4');
+    expect(buildJobSection).toContain('actions/setup-java@v6');
     expect(buildJobSection).toMatch(/distribution:\s*['"]?temurin['"]?/);
     expect(buildJobSection).toMatch(/java-version:\s*['"]?21['"]?/);
-    expect(buildJobSection).toContain('android-actions/setup-android@v3');
-    expect(buildJobSection).toContain('actions/cache@v4');
+    expect(buildJobSection).toContain('android-actions/setup-android@v4');
+    expect(buildJobSection).toContain('actions/cache@v6');
     expect(buildJobSection).toContain('~/.gradle/caches');
     expect(buildJobSection).toContain('~/.gradle/wrapper');
     expect(buildJobSection).toContain('npx vite build');
     expect(buildJobSection).toContain('npx cap add android');
     expect(buildJobSection).toContain('node scripts/android/hardenAndroidCli.ts');
     expect(buildJobSection).toContain('./gradlew assembleDebug');
-    expect(buildJobSection).toContain('actions/upload-artifact@v4');
+    expect(buildJobSection).toContain('actions/upload-artifact@v7');
     expect(buildJobSection).toContain('quant-pulse-debug.apk');
     expect(buildJobSection).toMatch(/retention-days:\s*\d+/);
     expect(buildJobSection).toMatch(/if-no-files-found:\s*error/);
