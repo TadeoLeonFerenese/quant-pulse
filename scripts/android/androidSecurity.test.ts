@@ -447,6 +447,28 @@ describe('androidSecurity — deterministic Android hardening & fail-closed audi
       const firstNetSec = readFileSync(firstSummary.networkSecurityConfigPath, 'utf8');
       const firstGradle = readFileSync(firstSummary.appBuildGradlePath, 'utf8');
 
+      // Dark gradient adaptive launcher icon resources are generated without colliding with drawable-v24
+      const resDir = join(projectDir, 'app', 'src', 'main', 'res');
+      const iconBgXml = readFileSync(join(resDir, 'drawable', 'quant_pulse_icon_bg.xml'), 'utf8');
+      const iconFgXml = readFileSync(join(resDir, 'drawable', 'quant_pulse_icon_fg.xml'), 'utf8');
+      const icLauncherXml = readFileSync(
+        join(resDir, 'mipmap-anydpi-v26', 'ic_launcher.xml'),
+        'utf8',
+      );
+      const icLauncherRoundXml = readFileSync(
+        join(resDir, 'mipmap-anydpi-v26', 'ic_launcher_round.xml'),
+        'utf8',
+      );
+
+      expect(iconBgXml).toContain('android:type="linear"');
+      expect(iconBgXml).toContain('#020617');
+      expect(iconBgXml).toContain('#0F172A');
+      expect(iconFgXml).toContain('android:width="108dp"');
+      expect(iconFgXml).toContain('#34D399');
+      expect(icLauncherXml).toContain('@drawable/quant_pulse_icon_bg');
+      expect(icLauncherXml).toContain('@drawable/quant_pulse_icon_fg');
+      expect(icLauncherRoundXml).toBe(icLauncherXml);
+
       const audit = auditHardenedAndroidProject({
         manifestXml: firstManifest,
         networkSecurityConfigXml: firstNetSec,

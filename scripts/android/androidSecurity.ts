@@ -104,6 +104,59 @@ export function buildNetworkSecurityConfigXml(): string {
 `;
 }
 
+export function buildLauncherIconBackgroundXml(): string {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+  <gradient
+      android:type="linear"
+      android:angle="135"
+      android:startColor="#020617"
+      android:centerColor="#0F172A"
+      android:endColor="#0A2426" />
+</shape>
+`;
+}
+
+export function buildLauncherIconForegroundXml(): string {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+  <path
+      android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z"
+      android:strokeColor="#1E293B"
+      android:strokeAlpha="0.85"
+      android:strokeWidth="1.8" />
+  <path
+      android:pathData="M30,55 L41,55 L46.5,41 L54.5,69 L61,48 L66,55 L78,55"
+      android:strokeColor="#10B981"
+      android:strokeAlpha="0.28"
+      android:strokeWidth="8"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M30,55 L41,55 L46.5,41 L54.5,69 L61,48 L66,55 L78,55"
+      android:strokeColor="#34D399"
+      android:strokeWidth="4.2"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+</vector>
+`;
+}
+
+export function buildAdaptiveLauncherIconXml(): string {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@drawable/quant_pulse_icon_bg" />
+  <foreground android:drawable="@drawable/quant_pulse_icon_fg" />
+  <monochrome android:drawable="@drawable/quant_pulse_icon_fg" />
+</adaptive-icon>
+`;
+}
+
 interface LiveTagSpan {
   readonly tag: string;
   readonly start: number;
@@ -398,6 +451,20 @@ export function hardenAndroidProjectDirectory(
   writeFileSync(networkSecurityConfigPath, networkSecurityConfigXml, 'utf8');
   writeFileSync(manifestPath, hardenedManifest, 'utf8');
   writeFileSync(appBuildGradlePath, patchedBuildGradle, 'utf8');
+
+  const resDir = join(projectDir, 'app', 'src', 'main', 'res');
+  const iconBgPath = join(resDir, 'drawable', 'quant_pulse_icon_bg.xml');
+  const iconFgPath = join(resDir, 'drawable', 'quant_pulse_icon_fg.xml');
+  const adaptiveIconPath = join(resDir, 'mipmap-anydpi-v26', 'ic_launcher.xml');
+  const adaptiveRoundIconPath = join(resDir, 'mipmap-anydpi-v26', 'ic_launcher_round.xml');
+  const adaptiveIconXml = buildAdaptiveLauncherIconXml();
+
+  mkdirSync(dirname(iconBgPath), { recursive: true });
+  mkdirSync(dirname(adaptiveIconPath), { recursive: true });
+  writeFileSync(iconBgPath, buildLauncherIconBackgroundXml(), 'utf8');
+  writeFileSync(iconFgPath, buildLauncherIconForegroundXml(), 'utf8');
+  writeFileSync(adaptiveIconPath, adaptiveIconXml, 'utf8');
+  writeFileSync(adaptiveRoundIconPath, adaptiveIconXml, 'utf8');
 
   // Fail-closed post-write verification by re-reading actual files from disk
   const writtenManifest = readFileSync(manifestPath, 'utf8');
