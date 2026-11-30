@@ -117,32 +117,43 @@ src/
 │   ├── math/            # Matemática pura (100% cobertura obligatoria)
 │   │   ├── outlierGuard.ts      # Guardia >4σ en <1s
 │   │   ├── macroArbitrage.ts    # Dólar implícito, carry trade neto, Z-Score 30/90d (Welford + erf)
-│   │   └── cryptoRisk.ts        # Regímenes, funding/OI squeeze, VaR 95/99 y R:R > 2.5:1
+│   │   ├── cryptoRisk.ts        # Regímenes, funding/OI squeeze, VaR 95/99 y R:R > 2.5:1
+│   │   └── pixArbitrage.ts      # Ranking de billeteras PIX y ahorro vs promedio
 │   ├── integrity/       # Contratos fail-closed, frescura >10m y puertos
 │   ├── macro/           # Tipos FX (MEP, CCL, BLUE, CRIPTO)
-│   └── crypto/          # Watchlist por defecto (BTC, ETH, SOL, ADA, BNB, XRP, LINK)
+│   ├── crypto/          # Watchlist por defecto (BTC, ETH, ADA, SOL, BNB, XRP, LINK)
+│   └── pix/             # Tipos de cotizaciones PIX (ARS / USDT)
 ├── infrastructure/
 │   ├── http/            # safeFetch (HTTPS estricto, timeout 3s, Zod)
 │   ├── cache/           # IndexedDbSnapshotCache + InMemorySnapshotCache
-│   └── feeds/           # dolarApiClient.ts y binanceClient.ts (públicos, sin API keys)
+│   └── feeds/           # dolarApiClient.ts, binanceClient.ts y comparaPixClient.ts (sin API keys)
 ├── application/
-│   ├── integrity/       # fetchWithIntegrity (stale-while-revalidate)
+│   ├── integrity/       # fetchWithIntegrity / runWithIntegrity (stale-while-revalidate)
 │   ├── macro/           # evaluateMacroSignal (fail-closed)
 │   ├── crypto/          # evaluateCryptoSignal (fail-closed)
-│   └── stores/          # Zustand atómicos (useIntegrityStore, useMacroStore, useCryptoStore)
+│   ├── pix/             # evaluatePixSignal (fail-closed)
+│   ├── dashboard/       # refreshMarketData (orquestador paralelo de feeds)
+│   └── stores/          # Zustand atómicos (useIntegrityStore, useMacroStore, useCryptoStore, usePixStore)
 └── ui/
-    └── atoms/           # IntegrityBadge (role="status", HH:mm:ss)
+    ├── atoms/           # Button, FormInput, FormSelect, IntegrityBadge, StatusPill
+    ├── molecules/       # DashboardHeader, DashboardTabs, FailClosedBanner, ModalDialog, filas y chips
+    ├── organisms/       # MacroTrafficLightCard, CryptoWatchlistSection, PixBestRateCard, CarryTradeSimulatorCard, WatchlistModal
+    ├── containers/      # DashboardContainer (shell 100dvh, polling y frescura)
+    └── hooks/           # useMediaQuery (paginación adaptativa 3 móvil / 10 desktop)
+
+scripts/android/         # Endurecimiento determinista y auditoría fail-closed de Android
+.github/workflows/       # android-apk.yml (quality gates + compilación APK en la nube)
 ```
 
 ---
 
 ## Flujo SDD y Especificaciones
 
-Las especificaciones activas viven versionadas en `openspec/specs/` y el historial de cambios en `openspec/changes/`:
+Las especificaciones activas viven versionadas en `openspec/specs/` y el historial archivado en `openspec/changes/archive/`:
 
 - `openspec/specs/dev-tooling/spec.md` — Scaffolding Vite 8 + React 19 + TS 6 + Vitest 5 + ESLint 10
 - `openspec/specs/data-integrity/spec.md` — Guardia `>4σ`, `safeFetch` HTTPS + Zod, caché IndexedDB SWR
 - `openspec/specs/macro-arbitrage/spec.md` — Brecha MEP/CCL/Blue/Cripto, carry trade neto, Z-Score 30/90d
 - `openspec/specs/crypto-regime/spec.md` — Regímenes cripto, funding/OI squeeze, VaR 95/99 y `R:R > 2.5:1`
 - `openspec/specs/dashboard-ui/spec.md` — Shell móvil `100dvh`, semáforos Macro/Cripto (con **ADA**), comparador PIX y simulador Carry Trade
-- `openspec/changes/android-ci-build/specs/android-ci-build/spec.md` — Endurecimiento Capacitor 8 y pipeline CI/CD fail-closed para `.apk` Android
+- `openspec/specs/android-ci-build/spec.md` — Endurecimiento Capacitor 8 y pipeline CI/CD fail-closed para `.apk` Android
