@@ -1,4 +1,4 @@
-import { AlertTriangle, ShieldAlert, ShieldCheck, WifiOff } from 'lucide-react';
+import { AlertTriangle, RefreshCw, ShieldAlert, ShieldCheck, WifiOff } from 'lucide-react';
 import type { IntegrityStatus } from '@/domain/integrity/types';
 
 export interface IntegrityBadgeProps {
@@ -6,6 +6,7 @@ export interface IntegrityBadgeProps {
   readonly capturedAtMs: number | null;
   readonly timeZone?: string;
   readonly isPartial?: boolean;
+  readonly isSyncing?: boolean;
 }
 
 const STATUS_META: Record<
@@ -59,14 +60,18 @@ export function IntegrityBadge({
   capturedAtMs,
   timeZone,
   isPartial = false,
+  isSyncing = false,
 }: IntegrityBadgeProps) {
   const baseMeta = STATUS_META[status];
-  const showPartial = status === 'OFFLINE_EMPTY' && isPartial;
-  const label = showPartial ? 'Parcial' : baseMeta.label;
-  const containerClasses = showPartial
-    ? 'border-yellow-600/60 bg-yellow-950/60 text-yellow-300'
-    : baseMeta.containerClasses;
-  const Icon = showPartial ? AlertTriangle : baseMeta.Icon;
+  const showSyncing = isSyncing && status === 'OFFLINE_EMPTY' && !isPartial;
+  const showPartial = !showSyncing && status === 'OFFLINE_EMPTY' && isPartial;
+  const label = showSyncing ? 'Sincronizando' : showPartial ? 'Parcial' : baseMeta.label;
+  const containerClasses = showSyncing
+    ? 'border-slate-700 bg-slate-800/80 text-slate-300'
+    : showPartial
+      ? 'border-yellow-600/60 bg-yellow-950/60 text-yellow-300'
+      : baseMeta.containerClasses;
+  const Icon = showSyncing ? RefreshCw : showPartial ? AlertTriangle : baseMeta.Icon;
   const timeText =
     capturedAtMs !== null ? formatTimestampToSecond(capturedAtMs, timeZone) : '--:--:--';
 
@@ -76,7 +81,10 @@ export function IntegrityBadge({
       data-status={status}
       className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium ${containerClasses}`}
     >
-      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <Icon
+        className={`h-3.5 w-3.5 shrink-0 ${showSyncing ? 'animate-spin' : ''}`.trim()}
+        aria-hidden="true"
+      />
       <span>{label}</span>
       <span className="font-mono tabular-nums opacity-90">{timeText}</span>
     </span>

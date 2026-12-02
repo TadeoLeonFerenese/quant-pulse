@@ -5,6 +5,7 @@ import {
   useIntegrityStore,
 } from '@/application/stores/useIntegrityStore';
 import { useCryptoStore } from '@/application/stores/useCryptoStore';
+import { useInvestmentsStore } from '@/application/stores/useInvestmentsStore';
 import { useMacroStore } from '@/application/stores/useMacroStore';
 import { usePixStore } from '@/application/stores/usePixStore';
 import { InMemorySnapshotCache } from '@/infrastructure/cache/inMemoryCache';
@@ -149,6 +150,35 @@ function makeMockFetch(
       return Promise.resolve(new Response(JSON.stringify(klines), { status: 200 }));
     }
 
+    if (url === 'https://api.argentinadatos.com/v1/finanzas/tasas/plazoFijo') {
+      return Promise.resolve(
+        new Response(JSON.stringify([{ entidad: 'Banco VOII', tnaClientes: 42 }]), { status: 200 }),
+      );
+    }
+
+    if (url === 'https://data912.com/live/arg_cedears') {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify([
+            { symbol: 'NVDA', px_bid: 18480, px_ask: 18520, c: 18500, pct_change: -2.2 },
+            { symbol: 'SONY', px_bid: 11980, px_ask: 12020, c: 12000, pct_change: 1.4 },
+          ]),
+          { status: 200 },
+        ),
+      );
+    }
+
+    if (url === 'https://data912.com/live/arg_bonds') {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify([
+            { symbol: 'AL30', px_bid: 84900, px_ask: 85100, c: 85000, pct_change: 0.4 },
+          ]),
+          { status: 200 },
+        ),
+      );
+    }
+
     return Promise.resolve(new Response('Not found', { status: 404 }));
   });
 }
@@ -157,6 +187,7 @@ describe('refreshMarketData orchestrator', () => {
   beforeEach(() => {
     useIntegrityStore.getState().reset();
     useMacroStore.getState().reset();
+    useInvestmentsStore.getState().reset();
     useCryptoStore.getState().reset();
     usePixStore.getState().reset();
   });

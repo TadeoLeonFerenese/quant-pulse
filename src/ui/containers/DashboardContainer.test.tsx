@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCryptoStore } from '@/application/stores/useCryptoStore';
 import { useIntegrityStore } from '@/application/stores/useIntegrityStore';
+import { useInvestmentsStore } from '@/application/stores/useInvestmentsStore';
 import { useMacroStore } from '@/application/stores/useMacroStore';
 import { usePixStore } from '@/application/stores/usePixStore';
 import { STALE_THRESHOLD_MS } from '@/domain/integrity/freshness';
@@ -139,6 +140,32 @@ function createStubFetch(options: { readonly failPix?: boolean } = {}): typeof f
       );
       return Promise.resolve(new Response(JSON.stringify(klines), { status: 200 }));
     }
+    if (url === 'https://api.argentinadatos.com/v1/finanzas/tasas/plazoFijo') {
+      return Promise.resolve(
+        new Response(JSON.stringify([{ entidad: 'Banco VOII', tnaClientes: 42 }]), { status: 200 }),
+      );
+    }
+    if (url === 'https://data912.com/live/arg_cedears') {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify([
+            { symbol: 'NVDA', px_bid: 18480, px_ask: 18520, c: 18500, pct_change: -2.2 },
+            { symbol: 'SONY', px_bid: 11980, px_ask: 12020, c: 12000, pct_change: 1.4 },
+          ]),
+          { status: 200 },
+        ),
+      );
+    }
+    if (url === 'https://data912.com/live/arg_bonds') {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify([
+            { symbol: 'AL30', px_bid: 84900, px_ask: 85100, c: 85000, pct_change: 0.4 },
+          ]),
+          { status: 200 },
+        ),
+      );
+    }
     return Promise.resolve(new Response('Not found', { status: 404 }));
   });
 }
@@ -147,6 +174,7 @@ describe('DashboardContainer', () => {
   beforeEach(() => {
     useIntegrityStore.getState().reset();
     useMacroStore.getState().reset();
+    useInvestmentsStore.getState().reset();
     useCryptoStore.getState().reset();
     usePixStore.getState().reset();
   });
@@ -155,7 +183,7 @@ describe('DashboardContainer', () => {
     vi.useRealTimers();
   });
 
-  it('mounts with 100dvh shell, auto-refreshes into FRESH state, switches 3 tabs preserving simulator state, and passes anti-pattern audit', async () => {
+  it('mounts cleanly without error flash, auto-refreshes into FRESH state, switches 5 tabs preserving simulator state, and passes anti-pattern audit', async () => {
     const user = userEvent.setup();
     const cache = new InMemorySnapshotCache();
     const fetcher = createSafeFetcher(createStubFetch());
@@ -167,6 +195,9 @@ describe('DashboardContainer', () => {
         now={() => Date.UTC(2026, 10, 26, 15, 0, 0)}
       />,
     );
+
+    // No red error banner during initial sync
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
     // Wait for initial live refresh to complete -> FRESH
     await waitFor(() => {
@@ -180,8 +211,23 @@ describe('DashboardContainer', () => {
     expect(container.innerHTML).not.toContain('min-h-[');
     expect(container.textContent).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
 
-    // Single-row 3-tab navigation
-    expect(screen.getByRole('tab', { name: 'Semáforos' })).toHaveAttribute('aria-selected', 'true');
+    // Single-row 5-tab navigation (Dólares active by default)
+    expect(screen.getByRole('tab', { name: 'Dólares' })).toHaveAttribute('aria-selected', 'true');
+
+    // Switch to Inversiones tab -> Plazo Fijo, NVDA, SONY, AL30
+    await user.click(screen.getByRole('tab', { name: 'Inversiones' }));
+    expect(screen.getByRole('tab', { name: 'Inversiones' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByText('Banco VOII')).toBeInTheDocument();
+    expect(screen.getByText('NVDA')).toBeInTheDocument();
+    expect(screen.getByText('SONY')).toBeInTheDocument();
+
+    // Switch to Cripto tab
+    await user.click(screen.getByRole('tab', { name: 'Cripto' }));
+    expect(screen.getByRole('tab', { name: 'Cripto' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Semáforo Cripto')).toBeInTheDocument();
 
     // Switch to PIX tab
     await user.click(screen.getByRole('tab', { name: 'PIX' }));
@@ -196,7 +242,7 @@ describe('DashboardContainer', () => {
     await user.type(devalInput, '10');
     expect(screen.getByText('Conviene Dólar')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: 'Semáforos' }));
+    await user.click(screen.getByRole('tab', { name: 'Dólares' }));
     await user.click(screen.getByRole('tab', { name: 'Simulador' }));
     expect(screen.getByText('Conviene Dólar')).toBeInTheDocument();
   });
@@ -245,7 +291,8 @@ describe('DashboardContainer', () => {
       expect(screen.getByRole('status')).toHaveAttribute('data-status', 'FRESH');
     });
 
-    // Open modal, add AVAX, then remove AVAX -> verify integrity store cleanup
+    // Switch to Cripto tab -> Open modal, add AVAX, then remove AVAX -> verify integrity store cleanup
+    await user.click(screen.getByRole('tab', { name: 'Cripto' }));
     await user.click(screen.getByRole('button', { name: 'Gestionar' }));
     await user.type(screen.getByLabelText(/Símbolo/i), 'avax');
     await user.click(screen.getByRole('button', { name: 'Agregar' }));
@@ -268,6 +315,9 @@ describe('DashboardContainer', () => {
     });
 
     expect(screen.getByRole('status')).toHaveAttribute('data-status', 'STALE');
+    expect(screen.getAllByText('Bloqueado').length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('tab', { name: 'Dólares' }));
     expect(screen.getByText('Bloqueado por integridad')).toBeInTheDocument();
   });
 });

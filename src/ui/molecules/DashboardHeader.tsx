@@ -7,6 +7,7 @@ export interface DashboardHeaderProps {
   readonly status: IntegrityStatus;
   readonly capturedAtMs: number | null;
   readonly isPartial?: boolean;
+  readonly isSyncing?: boolean;
   readonly isRefreshing: boolean;
   readonly onRefresh: () => void;
 }
@@ -15,6 +16,7 @@ export function DashboardHeader({
   status,
   capturedAtMs,
   isPartial = false,
+  isSyncing = false,
   isRefreshing,
   onRefresh,
 }: DashboardHeaderProps) {
@@ -27,7 +29,12 @@ export function DashboardHeader({
         </h1>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <IntegrityBadge status={status} capturedAtMs={capturedAtMs} isPartial={isPartial} />
+        <IntegrityBadge
+          status={status}
+          capturedAtMs={capturedAtMs}
+          isPartial={isPartial}
+          isSyncing={isSyncing}
+        />
         <Button
           variant="secondary"
           size="icon"

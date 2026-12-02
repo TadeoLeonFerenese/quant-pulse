@@ -7,7 +7,10 @@ export interface FailClosedBannerProps {
 
 function formatSourceLabel(sourceId: string): string {
   if (sourceId === 'macro:dolarapi') {
-    return 'Macro / Simulador';
+    return 'Dólares / Simulador';
+  }
+  if (sourceId === 'investments:market') {
+    return 'Inversiones';
   }
   if (sourceId === 'pix:comparapix') {
     return 'PIX';

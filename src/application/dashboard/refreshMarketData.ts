@@ -4,10 +4,12 @@ import {
 } from '@/application/integrity/fetchWithIntegrity';
 import { useCryptoStore } from '@/application/stores/useCryptoStore';
 import { useIntegrityStore } from '@/application/stores/useIntegrityStore';
+import { useInvestmentsStore } from '@/application/stores/useInvestmentsStore';
 import { useMacroStore } from '@/application/stores/useMacroStore';
 import { usePixStore } from '@/application/stores/usePixStore';
 import { normalizeCryptoSymbol, type CryptoMarketSnapshot } from '@/domain/crypto/types';
 import type { HttpFetcherPort, SnapshotCachePort } from '@/domain/integrity/ports';
+import type { InvestmentsMarketSnapshot } from '@/domain/investments/types';
 import type { FxQuoteMap } from '@/domain/macro/types';
 import { calculateSpreadPct } from '@/domain/math/macroArbitrage';
 import { rankPixProviders } from '@/domain/math/pixArbitrage';
@@ -15,8 +17,10 @@ import type { PixProviderQuote } from '@/domain/pix/types';
 import { fetchBinanceCryptoSnapshot } from '@/infrastructure/feeds/binanceClient';
 import { fetchComparaPixQuotes } from '@/infrastructure/feeds/comparaPixClient';
 import { fetchDolarApiQuotes } from '@/infrastructure/feeds/dolarApiClient';
+import { fetchInvestmentsSnapshot } from '@/infrastructure/feeds/investmentsClient';
 
 export const MACRO_SOURCE_ID = 'macro:dolarapi';
+export const INVESTMENTS_SOURCE_ID = 'investments:market';
 export const PIX_SOURCE_ID = 'pix:comparapix';
 export const cryptoSourceId = (symbol: string): string => `crypto:${normalizeCryptoSymbol(symbol)}`;
 
@@ -31,8 +35,25 @@ export interface RefreshMarketDataDeps {
 
 export interface RefreshAllMarketDataOutcome {
   readonly macro: FetchWithIntegrityOutcome<FxQuoteMap>;
+  readonly investments: FetchWithIntegrityOutcome<InvestmentsMarketSnapshot>;
   readonly pix: FetchWithIntegrityOutcome<readonly PixProviderQuote[]>;
   readonly crypto: readonly FetchWithIntegrityOutcome<CryptoMarketSnapshot>[];
+}
+
+function extractRepresentativeInvestmentRate(snapshot: InvestmentsMarketSnapshot): number {
+  const bestPf = snapshot.plazoFijoRates[0]?.tnaClients;
+  if (bestPf !== undefined && Number.isFinite(bestPf) && bestPf > 0) {
+    return bestPf;
+  }
+  const firstCedear = snapshot.cedears[0]?.price;
+  if (firstCedear !== undefined && Number.isFinite(firstCedear) && firstCedear > 0) {
+    return firstCedear;
+  }
+  const firstBond = snapshot.bonds[0]?.price;
+  if (firstBond !== undefined && Number.isFinite(firstBond) && firstBond > 0) {
+    return firstBond;
+  }
+  return Number.NaN;
 }
 
 function extractRepresentativePixRate(providers: readonly PixProviderQuote[]): number {
@@ -140,16 +161,45 @@ export async function refreshPixFeed(
   return outcome;
 }
 
+export async function refreshInvestmentsFeed(
+  deps: RefreshMarketDataDeps,
+): Promise<FetchWithIntegrityOutcome<InvestmentsMarketSnapshot>> {
+  const baseline = useIntegrityStore.getState().baselines[INVESTMENTS_SOURCE_ID] ?? [];
+
+  const outcome = await runWithIntegrity<InvestmentsMarketSnapshot>({
+    sourceId: INVESTMENTS_SOURCE_ID,
+    fetchData: () =>
+      fetchInvestmentsSnapshot(deps.fetcher, {
+        ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}),
+        ...(deps.now !== undefined ? { now: deps.now } : {}),
+      }),
+    extractPrice: extractRepresentativeInvestmentRate,
+    baseline,
+    cache: deps.cache,
+    ...(deps.now !== undefined ? { now: deps.now } : {}),
+    ...(deps.staleThresholdMs !== undefined ? { staleThresholdMs: deps.staleThresholdMs } : {}),
+  });
+
+  useIntegrityStore.getState().recordOutcome(outcome.state, outcome.acceptedTick);
+
+  if (outcome.state.snapshot !== null) {
+    useInvestmentsStore.getState().setSnapshot(outcome.state.snapshot.data);
+  }
+
+  return outcome;
+}
+
 export async function refreshAllMarketData(
   deps: RefreshMarketDataDeps,
 ): Promise<RefreshAllMarketDataOutcome> {
   const watchlist = [...useCryptoStore.getState().watchlist];
 
-  const [macro, pix, crypto] = await Promise.all([
+  const [macro, investments, pix, crypto] = await Promise.all([
     refreshMacroFeed(deps),
+    refreshInvestmentsFeed(deps),
     refreshPixFeed(deps),
     Promise.all(watchlist.map((symbol) => refreshCryptoSymbol(symbol, deps))),
   ]);
 
-  return { macro, pix, crypto };
+  return { macro, investments, pix, crypto };
 }

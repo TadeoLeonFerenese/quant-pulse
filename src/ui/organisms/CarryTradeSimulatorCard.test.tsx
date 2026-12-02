@@ -28,7 +28,8 @@ describe('CarryTradeSimulatorCard', () => {
     await user.type(devalInput, '10');
     expect(screen.getByText('Conviene Dólar')).toBeInTheDocument();
 
-    // Switch currency to ARS & rate kind to TEA
+    // Switch to Pro mode to access TEA & expert fields, then switch currency to ARS & rate kind to TEA
+    await user.click(screen.getByRole('button', { name: 'Pro' }));
     await user.selectOptions(screen.getByLabelText('Moneda'), 'ARS');
     await user.selectOptions(screen.getByLabelText('Tipo de tasa'), 'TEA');
     expect(screen.getByText('Conviene Dólar')).toBeInTheDocument();

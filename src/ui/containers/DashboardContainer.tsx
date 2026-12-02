@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   cryptoSourceId,
+  INVESTMENTS_SOURCE_ID,
   MACRO_SOURCE_ID,
   PIX_SOURCE_ID,
   refreshAllMarketData,
@@ -14,6 +15,10 @@ import {
   selectGlobalIntegritySummary,
   useIntegrityStore,
 } from '@/application/stores/useIntegrityStore';
+import {
+  selectInvestmentsEvaluation,
+  useInvestmentsStore,
+} from '@/application/stores/useInvestmentsStore';
 import { selectMacroEvaluation, useMacroStore } from '@/application/stores/useMacroStore';
 import { selectPixEvaluation, usePixStore } from '@/application/stores/usePixStore';
 import type { HttpFetcherPort, SnapshotCachePort } from '@/domain/integrity/ports';
@@ -33,6 +38,7 @@ import {
   CryptoWatchlistSection,
   type CryptoWatchlistItem,
 } from '@/ui/organisms/CryptoWatchlistSection';
+import { InvestmentsSection } from '@/ui/organisms/InvestmentsSection';
 import { MacroTrafficLightCard } from '@/ui/organisms/MacroTrafficLightCard';
 import { PixBestRateCard } from '@/ui/organisms/PixBestRateCard';
 import { WatchlistModal } from '@/ui/organisms/WatchlistModal';
@@ -57,15 +63,18 @@ export function DashboardContainer({
   freshnessIntervalMs = DEFAULT_FRESHNESS_INTERVAL_MS,
   autoRefreshOnMount = true,
 }: DashboardContainerProps) {
-  const [activeTab, setActiveTab] = useState<DashboardTabId>('overview');
+  const [activeTab, setActiveTab] = useState<DashboardTabId>('dollars');
+  const [hasCompletedInitialSync, setHasCompletedInitialSync] = useState(!autoRefreshOnMount);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isWatchlistModalOpen, setIsWatchlistModalOpen] = useState(false);
+  const [isCryptoModalOpen, setIsCryptoModalOpen] = useState(false);
+  const [isInvestmentsModalOpen, setIsInvestmentsModalOpen] = useState(false);
   const [simulatorValues, setSimulatorValues] = useState<CarrySimulatorFormValues>(
     DEFAULT_CARRY_SIMULATOR_VALUES,
   );
 
   const integrityState = useIntegrityStore();
   const macroState = useMacroStore();
+  const investmentsState = useInvestmentsStore();
   const cryptoState = useCryptoStore();
   const pixState = usePixStore();
 
@@ -89,13 +98,19 @@ export function DashboardContainer({
     try {
       await refreshAllMarketData(deps);
     } finally {
+      setHasCompletedInitialSync(true);
       setIsRefreshing(false);
     }
   }, [deps]);
 
   useEffect(() => {
+    let active = true;
     if (autoRefreshOnMount) {
-      void refreshAllMarketData(deps);
+      void refreshAllMarketData(deps).finally(() => {
+        if (active) {
+          setHasCompletedInitialSync(true);
+        }
+      });
     }
 
     const pollId = window.setInterval(() => {
@@ -107,19 +122,26 @@ export function DashboardContainer({
     }, freshnessIntervalMs);
 
     return () => {
+      active = false;
       window.clearInterval(pollId);
       window.clearInterval(freshnessId);
     };
   }, [autoRefreshOnMount, deps, freshnessIntervalMs, now, pollIntervalMs]);
 
+  const isBootstrapping = !hasCompletedInitialSync;
   const globalSummary = selectGlobalIntegritySummary(integrityState);
   const hasAnyFreshSource = Object.values(integrityState.sources).some(
     (entry) => entry.status === 'FRESH',
   );
   const canRecommendMacro = selectCanRecommendSource(integrityState, MACRO_SOURCE_ID);
+  const canRecommendInvestments = selectCanRecommendSource(integrityState, INVESTMENTS_SOURCE_ID);
   const canRecommendPix = selectCanRecommendSource(integrityState, PIX_SOURCE_ID);
 
   const macroEvaluation = selectMacroEvaluation(macroState, canRecommendMacro);
+  const investmentsEvaluation = selectInvestmentsEvaluation(
+    investmentsState,
+    canRecommendInvestments,
+  );
   const pixEvaluation = selectPixEvaluation(pixState, canRecommendPix);
 
   const cryptoItems: readonly CryptoWatchlistItem[] = cryptoState.watchlist.map((symbol) => {
@@ -142,7 +164,7 @@ export function DashboardContainer({
     };
   });
 
-  const handleAddSymbol = useCallback(
+  const handleAddCryptoSymbol = useCallback(
     (symbol: string) => {
       useCryptoStore.getState().addSymbol(symbol);
       void refreshCryptoSymbol(symbol, deps);
@@ -150,7 +172,7 @@ export function DashboardContainer({
     [deps],
   );
 
-  const handleRemoveSymbol = useCallback((symbol: string) => {
+  const handleRemoveCryptoSymbol = useCallback((symbol: string) => {
     useCryptoStore.getState().removeSymbol(symbol);
     useIntegrityStore.getState().removeSource(cryptoSourceId(symbol));
   }, []);
@@ -162,6 +184,7 @@ export function DashboardContainer({
           status={globalSummary.status}
           capturedAtMs={globalSummary.capturedAtMs}
           isPartial={globalSummary.status === 'OFFLINE_EMPTY' && hasAnyFreshSource}
+          isSyncing={isBootstrapping}
           isRefreshing={isRefreshing}
           onRefresh={() => {
             void runManualRefresh();
@@ -169,34 +192,45 @@ export function DashboardContainer({
         />
 
         <FailClosedBanner
-          degradedSourceIds={globalSummary.degradedSourceIds}
-          warningReason={globalSummary.warningReason}
+          degradedSourceIds={isBootstrapping ? [] : globalSummary.degradedSourceIds}
+          warningReason={isBootstrapping ? null : globalSummary.warningReason}
         />
 
         <DashboardTabs activeTab={activeTab} onSelectTab={setActiveTab} />
 
         <main className="min-h-0 flex-1 overflow-y-auto pb-2">
-          {activeTab === 'overview' ? (
-            <div className="grid grid-cols-1 gap-3 sm:gap-6 md:grid-cols-2">
-              <MacroTrafficLightCard
-                quotes={macroState.quotes}
-                evaluation={macroEvaluation}
-                windowDays={macroState.windowDays}
-                onChangeWindowDays={macroState.setWindowDays}
-              />
-              <CryptoWatchlistSection
-                items={cryptoItems}
-                onOpenManageModal={() => {
-                  setIsWatchlistModalOpen(true);
-                }}
-              />
-            </div>
+          {activeTab === 'dollars' ? (
+            <MacroTrafficLightCard
+              quotes={macroState.quotes}
+              evaluation={macroEvaluation}
+              windowDays={macroState.windowDays}
+              isLoading={isBootstrapping}
+              onChangeWindowDays={macroState.setWindowDays}
+            />
+          ) : activeTab === 'investments' ? (
+            <InvestmentsSection
+              evaluation={investmentsEvaluation}
+              expectedMonthlyDevalPct={investmentsState.expectedMonthlyDevalPct}
+              isLoading={isBootstrapping}
+              onChangeExpectedMonthlyDevalPct={investmentsState.setExpectedMonthlyDevalPct}
+              onOpenManageModal={() => {
+                setIsInvestmentsModalOpen(true);
+              }}
+            />
+          ) : activeTab === 'crypto' ? (
+            <CryptoWatchlistSection
+              items={cryptoItems}
+              onOpenManageModal={() => {
+                setIsCryptoModalOpen(true);
+              }}
+            />
           ) : activeTab === 'pix' ? (
             <PixBestRateCard evaluation={pixEvaluation} onChangeCurrency={pixState.setCurrency} />
           ) : (
             <CarryTradeSimulatorCard
               quotes={macroState.quotes}
               canRecommend={canRecommendMacro}
+              bestBankTnaPct={investmentsEvaluation.bestPlazoFijo?.tnaClients ?? null}
               values={simulatorValues}
               onChangeValues={setSimulatorValues}
             />
@@ -205,12 +239,31 @@ export function DashboardContainer({
       </div>
 
       <WatchlistModal
-        isOpen={isWatchlistModalOpen}
+        isOpen={isCryptoModalOpen}
         watchlist={cryptoState.watchlist}
-        onAddSymbol={handleAddSymbol}
-        onRemoveSymbol={handleRemoveSymbol}
+        onAddSymbol={handleAddCryptoSymbol}
+        onRemoveSymbol={handleRemoveCryptoSymbol}
         onClose={() => {
-          setIsWatchlistModalOpen(false);
+          setIsCryptoModalOpen(false);
+        }}
+      />
+
+      <WatchlistModal
+        isOpen={isInvestmentsModalOpen}
+        watchlist={investmentsState.watchlist}
+        title="Gestionar Inversiones"
+        description="Agregá o quitá CEDEARs y bonos argentinos (ej. TSLA, KO, MSFT, AL30)."
+        inputLabel="Ticker (ej. TSLA)"
+        placeholder="TSLA"
+        pairSuffix=""
+        onAddSymbol={(symbol) => {
+          useInvestmentsStore.getState().addSymbol(symbol);
+        }}
+        onRemoveSymbol={(symbol) => {
+          useInvestmentsStore.getState().removeSymbol(symbol);
+        }}
+        onClose={() => {
+          setIsInvestmentsModalOpen(false);
         }}
       />
     </div>

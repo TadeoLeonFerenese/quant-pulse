@@ -9,6 +9,11 @@ import { ModalDialog } from '@/ui/molecules/ModalDialog';
 export interface WatchlistModalProps {
   readonly isOpen: boolean;
   readonly watchlist: readonly string[];
+  readonly title?: string;
+  readonly description?: string;
+  readonly inputLabel?: string;
+  readonly placeholder?: string;
+  readonly pairSuffix?: string;
   readonly onAddSymbol: (symbol: string) => void;
   readonly onRemoveSymbol: (symbol: string) => void;
   readonly onClose: () => void;
@@ -19,6 +24,11 @@ const VALID_SYMBOL_REGEX = /^[A-Z0-9]{2,12}$/;
 export function WatchlistModal({
   isOpen,
   watchlist,
+  title = 'Gestionar Watchlist',
+  description = 'Agregá o quitá activos de Binance (pares USDT).',
+  inputLabel = 'Símbolo (ej. AVAX)',
+  placeholder = 'AVAX',
+  pairSuffix = '/USDT',
   onAddSymbol,
   onRemoveSymbol,
   onClose,
@@ -46,20 +56,15 @@ export function WatchlistModal({
   };
 
   return (
-    <ModalDialog
-      isOpen={isOpen}
-      title="Gestionar Watchlist"
-      description="Agregá o quitá activos de Binance (pares USDT)."
-      onClose={onClose}
-    >
+    <ModalDialog isOpen={isOpen} title={title} description={description} onClose={onClose}>
       <div className="space-y-4">
         <form onSubmit={handleSubmit} className="space-y-2">
           <div className="flex items-end gap-2">
             <div className="min-w-0 flex-1">
               <FormInput
                 id="watchlist-symbol-input"
-                label="Símbolo (ej. AVAX)"
-                placeholder="AVAX"
+                label={inputLabel}
+                placeholder={placeholder}
                 value={draft}
                 onChange={(event) => {
                   setDraft(event.target.value);
@@ -80,17 +85,19 @@ export function WatchlistModal({
         <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
           {watchlist.map((symbol) => {
             const meta = getCryptoMeta(symbol);
-            const hasDistinctName = meta.name.toUpperCase() !== symbol.toUpperCase();
+            const hasDistinctName =
+              pairSuffix === '/USDT' && meta.name.toUpperCase() !== symbol.toUpperCase();
             return (
               <div
                 key={symbol}
                 className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <CryptoIcon symbol={symbol} size="sm" />
+                  {pairSuffix === '/USDT' ? <CryptoIcon symbol={symbol} size="sm" /> : null}
                   <div className="min-w-0">
                     <span className="block font-mono text-sm font-medium text-slate-100">
-                      {symbol}/USDT
+                      {symbol}
+                      {pairSuffix}
                     </span>
                     {hasDistinctName ? (
                       <span className="block truncate text-[11px] text-slate-400">{meta.name}</span>

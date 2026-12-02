@@ -19,6 +19,7 @@ export interface MacroTrafficLightCardProps {
   readonly quotes: FxQuoteMap | null;
   readonly evaluation: MacroSignalEvaluation | null;
   readonly windowDays: RollingWindowDays;
+  readonly isLoading?: boolean;
   readonly onChangeWindowDays: (days: RollingWindowDays) => void;
 }
 
@@ -207,11 +208,18 @@ export function MacroTrafficLightCard({
   quotes,
   evaluation,
   windowDays,
+  isLoading = false,
   onChangeWindowDays,
 }: MacroTrafficLightCardProps) {
-  const light: MacroTrafficLight = evaluation?.trafficLight ?? 'BLOCKED';
+  const showNeutralLoading = isLoading && quotes === null;
+  const light: MacroTrafficLight = showNeutralLoading
+    ? 'NEUTRAL'
+    : (evaluation?.trafficLight ?? 'BLOCKED');
   const meta = LIGHT_META[light];
-  const headline = evaluation?.headline ?? 'Esperando cotizaciones verificadas';
+  const pillLabel = showNeutralLoading ? 'Sincronizando' : meta.label;
+  const headline = showNeutralLoading
+    ? 'Sincronizando cotizaciones verificadas...'
+    : (evaluation?.headline ?? 'Esperando cotizaciones verificadas');
 
   return (
     <section
@@ -232,7 +240,7 @@ export function MacroTrafficLightCard({
           </div>
         </div>
         <StatusPill tone={meta.tone} icon={meta.Icon}>
-          {meta.label}
+          {pillLabel}
         </StatusPill>
       </div>
 
