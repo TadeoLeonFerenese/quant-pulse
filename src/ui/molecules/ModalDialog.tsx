@@ -6,11 +6,19 @@ export interface ModalDialogProps {
   readonly isOpen: boolean;
   readonly title: string;
   readonly description?: string;
+  readonly size?: 'md' | 'lg';
   readonly onClose: () => void;
   readonly children: ReactNode;
 }
 
-export function ModalDialog({ isOpen, title, description, onClose, children }: ModalDialogProps) {
+export function ModalDialog({
+  isOpen,
+  title,
+  description,
+  size = 'md',
+  onClose,
+  children,
+}: ModalDialogProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -54,9 +62,11 @@ export function ModalDialog({ isOpen, title, description, onClose, children }: M
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="h-fit w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-2xl sm:p-6"
+        className={`flex max-h-[88dvh] h-fit w-full flex-col rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-2xl sm:p-6 ${
+          size === 'lg' ? 'max-w-xl' : 'max-w-md'
+        }`}
       >
-        <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="mb-3 flex shrink-0 items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id={titleId} className="text-base font-semibold text-slate-100">
               {title}
@@ -69,7 +79,7 @@ export function ModalDialog({ isOpen, title, description, onClose, children }: M
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
-        {children}
+        <div className="min-h-0 overflow-y-auto">{children}</div>
       </div>
     </div>
   );

@@ -183,7 +183,7 @@ describe('DashboardContainer', () => {
     vi.useRealTimers();
   });
 
-  it('mounts cleanly without error flash, auto-refreshes into FRESH state, switches 5 tabs preserving simulator state, and passes anti-pattern audit', async () => {
+  it('mounts cleanly without error flash, auto-refreshes into FRESH state, switches 4 tabs and simulator modal preserving state, and passes anti-pattern audit', async () => {
     const user = userEvent.setup();
     const cache = new InMemorySnapshotCache();
     const fetcher = createSafeFetcher(createStubFetch());
@@ -234,18 +234,20 @@ describe('DashboardContainer', () => {
     expect(screen.getByRole('tab', { name: 'PIX' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('Más barato hoy: Fiwind')).toBeInTheDocument();
 
-    // Switch to Simulador tab, edit devaluation to 10%, switch away and back -> state preserved
-    await user.click(screen.getByRole('tab', { name: 'Simulador' }));
+    // Open Simulador modal from header, edit devaluation to 10%, close and reopen -> state preserved
+    await user.click(screen.getByRole('button', { name: 'Abrir simulador' }));
+    expect(screen.getByRole('dialog', { name: 'Simulador ¿Tasa o Dólar?' })).toBeInTheDocument();
     expect(screen.getByText('Conviene Tasa')).toBeInTheDocument();
     const devalInput = screen.getByLabelText(/Devaluación esperada/i);
     await user.clear(devalInput);
     await user.type(devalInput, '10');
     expect(screen.getByText('Conviene Dólar')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: 'Dólares' }));
-    await user.click(screen.getByRole('tab', { name: 'Simulador' }));
+    await user.click(screen.getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Abrir simulador' }));
     expect(screen.getByText('Conviene Dólar')).toBeInTheDocument();
-  });
+  }, 10_000);
 
   it('isolates ComparaPix failure to PIX fail-closed while keeping FRESH Macro & Crypto active', async () => {
     const user = userEvent.setup();

@@ -30,6 +30,7 @@ import { createSafeFetcher } from '@/infrastructure/http/safeFetch';
 import { DashboardHeader } from '@/ui/molecules/DashboardHeader';
 import { DashboardTabs, type DashboardTabId } from '@/ui/molecules/DashboardTabs';
 import { FailClosedBanner } from '@/ui/molecules/FailClosedBanner';
+import { ModalDialog } from '@/ui/molecules/ModalDialog';
 import {
   CarryTradeSimulatorCard,
   DEFAULT_CARRY_SIMULATOR_VALUES,
@@ -67,6 +68,7 @@ export function DashboardContainer({
   const [activeTab, setActiveTab] = useState<DashboardTabId>('dollars');
   const [hasCompletedInitialSync, setHasCompletedInitialSync] = useState(!autoRefreshOnMount);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isSimulatorModalOpen, setIsSimulatorModalOpen] = useState(false);
   const [isCryptoModalOpen, setIsCryptoModalOpen] = useState(false);
   const [isInvestmentsModalOpen, setIsInvestmentsModalOpen] = useState(false);
   const [simulatorValues, setSimulatorValues] = useState<CarrySimulatorFormValues>(
@@ -215,6 +217,9 @@ export function DashboardContainer({
           onRefresh={() => {
             void runManualRefresh();
           }}
+          onOpenSimulator={() => {
+            setIsSimulatorModalOpen(true);
+          }}
         />
 
         <FailClosedBanner
@@ -257,7 +262,7 @@ export function DashboardContainer({
                 setIsCryptoModalOpen(true);
               }}
             />
-          ) : activeTab === 'pix' ? (
+          ) : (
             <PixBestRateCard
               evaluation={pixEvaluation}
               isLoading={isBootstrapping}
@@ -265,20 +270,30 @@ export function DashboardContainer({
               sourceCapturedAtMs={pixSource?.snapshot?.capturedAtMs ?? null}
               onChangeCurrency={pixState.setCurrency}
             />
-          ) : (
-            <CarryTradeSimulatorCard
-              quotes={macroState.quotes}
-              canRecommend={canRecommendMacro}
-              bestBankTnaPct={investmentsEvaluation.bestPlazoFijo?.tnaClients ?? null}
-              isLoading={isBootstrapping}
-              sourceStatus={macroSource?.status ?? 'OFFLINE_EMPTY'}
-              sourceCapturedAtMs={macroSource?.snapshot?.capturedAtMs ?? null}
-              values={simulatorValues}
-              onChangeValues={setSimulatorValues}
-            />
           )}
         </main>
       </div>
+
+      <ModalDialog
+        isOpen={isSimulatorModalOpen}
+        size="lg"
+        title="Simulador ¿Tasa o Dólar?"
+        onClose={() => {
+          setIsSimulatorModalOpen(false);
+        }}
+      >
+        <CarryTradeSimulatorCard
+          quotes={macroState.quotes}
+          canRecommend={canRecommendMacro}
+          bestBankTnaPct={investmentsEvaluation.bestPlazoFijo?.tnaClients ?? null}
+          isLoading={isBootstrapping}
+          sourceStatus={macroSource?.status ?? 'OFFLINE_EMPTY'}
+          sourceCapturedAtMs={macroSource?.snapshot?.capturedAtMs ?? null}
+          embedded
+          values={simulatorValues}
+          onChangeValues={setSimulatorValues}
+        />
+      </ModalDialog>
 
       <WatchlistModal
         isOpen={isCryptoModalOpen}

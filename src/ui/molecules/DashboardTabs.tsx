@@ -1,13 +1,6 @@
-import {
-  ArrowLeftRight,
-  Banknote,
-  Calculator,
-  Coins,
-  TrendingUp,
-  type LucideIcon,
-} from 'lucide-react';
+import { ArrowLeftRight, Banknote, Coins, TrendingUp, type LucideIcon } from 'lucide-react';
 
-export type DashboardTabId = 'dollars' | 'investments' | 'crypto' | 'pix' | 'simulator';
+export type DashboardTabId = 'dollars' | 'investments' | 'crypto' | 'pix';
 
 export interface DashboardTabsProps {
   readonly activeTab: DashboardTabId;
@@ -25,7 +18,6 @@ const TABS: readonly TabDef[] = [
   { id: 'investments', label: 'Inversiones', Icon: TrendingUp },
   { id: 'crypto', label: 'Cripto', Icon: Coins },
   { id: 'pix', label: 'PIX', Icon: ArrowLeftRight },
-  { id: 'simulator', label: 'Simulador', Icon: Calculator },
 ];
 
 export function DashboardTabs({ activeTab, onSelectTab }: DashboardTabsProps) {
@@ -33,7 +25,7 @@ export function DashboardTabs({ activeTab, onSelectTab }: DashboardTabsProps) {
     <nav
       role="tablist"
       aria-label="Secciones del panel"
-      className="flex items-center gap-1 overflow-x-auto rounded-lg border border-slate-800 bg-slate-900/90 p-1"
+      className="grid grid-cols-4 gap-1 rounded-lg border border-slate-800 bg-slate-900/90 p-1"
     >
       {TABS.map(({ id, label, Icon }) => {
         const isSelected = activeTab === id;
@@ -46,14 +38,14 @@ export function DashboardTabs({ activeTab, onSelectTab }: DashboardTabsProps) {
             onClick={() => {
               onSelectTab(id);
             }}
-            className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 sm:flex-1 sm:px-3 ${
+            className={`inline-flex h-9 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 sm:gap-1.5 sm:px-3 sm:text-xs ${
               isSelected
                 ? 'bg-slate-800 text-slate-100 shadow-sm'
                 : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
             }`}
           >
             <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{label}</span>
+            <span className="truncate">{label}</span>
           </button>
         );
       })}

@@ -44,6 +44,7 @@ export interface CarryTradeSimulatorCardProps {
   readonly isLoading?: boolean;
   readonly sourceStatus?: IntegrityStatus;
   readonly sourceCapturedAtMs?: number | null;
+  readonly embedded?: boolean;
   readonly values?: CarrySimulatorFormValues;
   readonly onChangeValues?: (next: CarrySimulatorFormValues) => void;
 }
@@ -86,6 +87,7 @@ export function CarryTradeSimulatorCard({
   isLoading = false,
   sourceStatus,
   sourceCapturedAtMs = null,
+  embedded = false,
   values: controlledValues,
   onChangeValues,
 }: CarryTradeSimulatorCardProps) {
@@ -124,27 +126,39 @@ export function CarryTradeSimulatorCard({
   return (
     <section
       aria-label="Simulador de Carry Trade"
-      className="h-fit space-y-4 rounded-2xl border border-slate-800 bg-slate-900/75 p-4 sm:p-5"
+      className={
+        embedded
+          ? 'h-fit space-y-4'
+          : 'h-fit space-y-4 rounded-2xl border border-slate-800 bg-slate-900/75 p-4 sm:p-5'
+      }
     >
-      <div className="flex flex-wrap items-start justify-between gap-2.5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span
-            aria-hidden="true"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-sky-500/30 bg-sky-500/12 text-sky-400"
-          >
-            <Calculator className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-slate-100 sm:text-base">
-              Simulador ¿Tasa o Dólar?
-            </h2>
-            <p className="text-xs text-slate-400">
-              {mode === 'guided'
-                ? 'Elegí un escenario y mirá qué conviene sin saber finanzas'
-                : 'Rendimiento neto en USD descontando comisiones y slippage'}
-            </p>
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        {!embedded ? (
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-sky-500/30 bg-sky-500/12 text-sky-400"
+            >
+              <Calculator className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-slate-100 sm:text-base">
+                Simulador ¿Tasa o Dólar?
+              </h2>
+              <p className="text-xs text-slate-400">
+                {mode === 'guided'
+                  ? 'Elegí un escenario y mirá qué conviene sin saber finanzas'
+                  : 'Rendimiento neto en USD descontando comisiones y slippage'}
+              </p>
+            </div>
           </div>
-        </div>
+        ) : (
+          <p className="text-xs text-slate-400">
+            {mode === 'guided'
+              ? 'Elegí un escenario y mirá qué conviene sin saber finanzas'
+              : 'Rendimiento neto en USD descontando comisiones y slippage'}
+          </p>
+        )}
 
         <div className="flex items-center gap-1.5">
           <Button

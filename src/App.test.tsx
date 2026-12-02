@@ -36,7 +36,7 @@ describe('App root shell', () => {
     expect(screen.getByRole('tab', { name: 'Inversiones' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Cripto' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'PIX' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Simulador' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir simulador' })).toBeInTheDocument();
     expect(container.innerHTML).not.toContain('w-screen');
     expect(container.innerHTML).not.toContain('100vw');
     expect(container.innerHTML).not.toContain('backdrop-blur-xl');

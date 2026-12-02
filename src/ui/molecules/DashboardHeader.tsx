@@ -1,4 +1,4 @@
-import { Activity, RefreshCw } from 'lucide-react';
+import { Activity, Calculator, RefreshCw } from 'lucide-react';
 import type { IntegrityStatus } from '@/domain/integrity/types';
 import { Button } from '@/ui/atoms/Button';
 import { IntegrityBadge } from '@/ui/atoms/IntegrityBadge';
@@ -10,6 +10,7 @@ export interface DashboardHeaderProps {
   readonly isSyncing?: boolean;
   readonly isRefreshing: boolean;
   readonly onRefresh: () => void;
+  readonly onOpenSimulator?: () => void;
 }
 
 export function DashboardHeader({
@@ -19,6 +20,7 @@ export function DashboardHeader({
   isSyncing = false,
   isRefreshing,
   onRefresh,
+  onOpenSimulator,
 }: DashboardHeaderProps) {
   return (
     <header className="flex items-center justify-between gap-2">
@@ -36,6 +38,17 @@ export function DashboardHeader({
           isSyncing={isSyncing}
           compact
         />
+        {onOpenSimulator !== undefined ? (
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label="Abrir simulador"
+            title="Simulador ¿Tasa o Dólar?"
+            onClick={onOpenSimulator}
+          >
+            <Calculator className="h-4 w-4 text-sky-400" aria-hidden="true" />
+          </Button>
+        ) : null}
         <Button
           variant="secondary"
           size="icon"
