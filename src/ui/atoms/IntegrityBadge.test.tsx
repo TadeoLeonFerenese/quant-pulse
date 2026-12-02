@@ -68,7 +68,7 @@ describe('IntegrityBadge', () => {
     expect(badge).not.toHaveTextContent('Sin conexión');
   });
 
-  it('renders minimal live green dot in compact mode when FRESH with accessible sr-only label', () => {
+  it('renders minimal sober green dot in compact mode when FRESH with accessible sr-only label', () => {
     const { container } = render(
       <IntegrityBadge status="FRESH" capturedAtMs={fixedUtcMs} timeZone="UTC" compact />,
     );
@@ -76,7 +76,8 @@ describe('IntegrityBadge', () => {
     const badge = screen.getByRole('status');
     expect(badge).toHaveAttribute('data-status', 'FRESH');
     expect(badge).toHaveAttribute('title', 'En vivo · 14:05:09');
-    expect(container.querySelector('.bg-emerald-400')).toBeInTheDocument();
+    expect(badge.className).toContain('bg-emerald-500');
+    expect(badge.className).not.toContain('shadow-[');
     expect(container.querySelector('.sr-only')).toHaveTextContent('En vivo 14:05:09');
   });
 });

@@ -22,7 +22,7 @@ const STATUS_META: Record<
   FRESH: {
     label: 'En vivo',
     containerClasses: 'border-emerald-700/60 bg-emerald-950/60 text-emerald-300',
-    dotClass: 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.65)]',
+    dotClass: 'bg-emerald-500',
     Icon: ShieldCheck,
   },
   STALE: {
@@ -91,9 +91,8 @@ export function IntegrityBadge({
           role="status"
           data-status={status}
           title={`${label} · ${timeText}`}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-emerald-700/45 bg-emerald-950/50"
+          className="inline-flex h-2 w-2 rounded-full bg-emerald-500"
         >
-          <span className={`h-2.5 w-2.5 rounded-full ${dotClass}`} aria-hidden="true" />
           <span className="sr-only">
             {label} {timeText}
           </span>

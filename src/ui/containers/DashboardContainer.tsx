@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { Calculator } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   cryptoSourceId,
@@ -207,7 +208,7 @@ export function DashboardContainer({
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-slate-950 text-slate-100">
-      <div className="mx-auto flex h-full w-full max-w-5xl flex-col gap-3 p-2.5 sm:gap-4 sm:p-6">
+      <div className="relative mx-auto flex h-full w-full max-w-5xl flex-col gap-3 p-2.5 sm:gap-4 sm:p-6">
         <DashboardHeader
           status={globalSummary.status}
           capturedAtMs={globalSummary.capturedAtMs}
@@ -216,9 +217,6 @@ export function DashboardContainer({
           isRefreshing={isRefreshing}
           onRefresh={() => {
             void runManualRefresh();
-          }}
-          onOpenSimulator={() => {
-            setIsSimulatorModalOpen(true);
           }}
         />
 
@@ -229,7 +227,7 @@ export function DashboardContainer({
 
         <DashboardTabs activeTab={activeTab} onSelectTab={setActiveTab} />
 
-        <main className="min-h-0 flex-1 overflow-y-auto pb-2">
+        <main className="min-h-0 flex-1 overflow-y-auto pb-16">
           {activeTab === 'dollars' ? (
             <MacroTrafficLightCard
               quotes={macroState.quotes}
@@ -272,6 +270,18 @@ export function DashboardContainer({
             />
           )}
         </main>
+
+        <button
+          type="button"
+          aria-label="Abrir simulador"
+          onClick={() => {
+            setIsSimulatorModalOpen(true);
+          }}
+          className="absolute right-3 bottom-3 z-30 inline-flex h-10 items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-4 text-xs font-semibold text-slate-100 shadow-lg shadow-slate-950/80 transition-colors hover:border-emerald-500/50 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 sm:right-6 sm:bottom-6"
+        >
+          <Calculator className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+          <span>Simular</span>
+        </button>
       </div>
 
       <ModalDialog
