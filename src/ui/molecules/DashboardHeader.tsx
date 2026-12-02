@@ -34,6 +34,7 @@ export function DashboardHeader({
           capturedAtMs={capturedAtMs}
           isPartial={isPartial}
           isSyncing={isSyncing}
+          compact
         />
         <Button
           variant="secondary"

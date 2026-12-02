@@ -67,4 +67,16 @@ describe('IntegrityBadge', () => {
     expect(badge).toHaveTextContent('14:05:09');
     expect(badge).not.toHaveTextContent('Sin conexión');
   });
+
+  it('renders minimal live green dot in compact mode when FRESH with accessible sr-only label', () => {
+    const { container } = render(
+      <IntegrityBadge status="FRESH" capturedAtMs={fixedUtcMs} timeZone="UTC" compact />,
+    );
+
+    const badge = screen.getByRole('status');
+    expect(badge).toHaveAttribute('data-status', 'FRESH');
+    expect(badge).toHaveAttribute('title', 'En vivo · 14:05:09');
+    expect(container.querySelector('.bg-emerald-400')).toBeInTheDocument();
+    expect(container.querySelector('.sr-only')).toHaveTextContent('En vivo 14:05:09');
+  });
 });

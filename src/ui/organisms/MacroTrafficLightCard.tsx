@@ -9,17 +9,21 @@ import {
   ShieldAlert,
   TrendingUp,
 } from 'lucide-react';
+import type { IntegrityStatus } from '@/domain/integrity/types';
 import type { FxQuoteMap, MacroSignalEvaluation, MacroTrafficLight } from '@/domain/macro/types';
 import type { RollingGapZScoreResult, RollingWindowDays } from '@/domain/math/macroArbitrage';
 import { Button } from '@/ui/atoms/Button';
 import { StatusPill, type StatusPillTone } from '@/ui/atoms/StatusPill';
 import { QuoteChip } from '@/ui/molecules/QuoteChip';
+import { SourceAttributionFooter } from '@/ui/molecules/SourceAttributionFooter';
 
 export interface MacroTrafficLightCardProps {
   readonly quotes: FxQuoteMap | null;
   readonly evaluation: MacroSignalEvaluation | null;
   readonly windowDays: RollingWindowDays;
   readonly isLoading?: boolean;
+  readonly sourceStatus?: IntegrityStatus;
+  readonly sourceCapturedAtMs?: number | null;
   readonly onChangeWindowDays: (days: RollingWindowDays) => void;
 }
 
@@ -209,6 +213,8 @@ export function MacroTrafficLightCard({
   evaluation,
   windowDays,
   isLoading = false,
+  sourceStatus,
+  sourceCapturedAtMs = null,
   onChangeWindowDays,
 }: MacroTrafficLightCardProps) {
   const showNeutralLoading = isLoading && quotes === null;
@@ -302,6 +308,13 @@ export function MacroTrafficLightCard({
           </div>
         </div>
       ) : null}
+
+      <SourceAttributionFooter
+        sources={[{ name: 'DolarApi', url: 'https://dolarapi.com' }]}
+        status={sourceStatus ?? (quotes !== null ? 'FRESH' : 'OFFLINE_EMPTY')}
+        capturedAtMs={sourceCapturedAtMs}
+        isSyncing={isLoading}
+      />
     </section>
   );
 }

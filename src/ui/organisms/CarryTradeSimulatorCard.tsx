@@ -1,5 +1,6 @@
 import { AlertTriangle, Calculator, CheckCircle2, MinusCircle, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
+import type { IntegrityStatus } from '@/domain/integrity/types';
 import type { DollarKind, FxQuoteMap } from '@/domain/macro/types';
 import {
   simulateCarryTrade,
@@ -10,6 +11,7 @@ import { Button } from '@/ui/atoms/Button';
 import { FormInput } from '@/ui/atoms/FormInput';
 import { FormSelect } from '@/ui/atoms/FormSelect';
 import { StatusPill, type StatusPillTone } from '@/ui/atoms/StatusPill';
+import { SourceAttributionFooter } from '@/ui/molecules/SourceAttributionFooter';
 
 export interface CarrySimulatorFormValues {
   readonly amount: string;
@@ -39,6 +41,9 @@ export interface CarryTradeSimulatorCardProps {
   readonly quotes: FxQuoteMap | null;
   readonly canRecommend: boolean;
   readonly bestBankTnaPct?: number | null;
+  readonly isLoading?: boolean;
+  readonly sourceStatus?: IntegrityStatus;
+  readonly sourceCapturedAtMs?: number | null;
   readonly values?: CarrySimulatorFormValues;
   readonly onChangeValues?: (next: CarrySimulatorFormValues) => void;
 }
@@ -78,6 +83,9 @@ export function CarryTradeSimulatorCard({
   quotes,
   canRecommend,
   bestBankTnaPct = null,
+  isLoading = false,
+  sourceStatus,
+  sourceCapturedAtMs = null,
   values: controlledValues,
   onChangeValues,
 }: CarryTradeSimulatorCardProps) {
@@ -405,6 +413,17 @@ export function CarryTradeSimulatorCard({
           </div>
         </div>
       )}
+
+      <SourceAttributionFooter
+        sources={[
+          { name: 'DolarApi', url: 'https://dolarapi.com' },
+          { name: 'ArgentinaDatos', url: 'https://argentinadatos.com' },
+        ]}
+        status={sourceStatus ?? (canRecommend ? 'FRESH' : 'OFFLINE_EMPTY')}
+        capturedAtMs={sourceCapturedAtMs}
+        isSyncing={isLoading}
+        note="Cálculo local"
+      />
     </section>
   );
 }

@@ -22,6 +22,7 @@ import {
 import { selectMacroEvaluation, useMacroStore } from '@/application/stores/useMacroStore';
 import { selectPixEvaluation, usePixStore } from '@/application/stores/usePixStore';
 import type { HttpFetcherPort, SnapshotCachePort } from '@/domain/integrity/ports';
+import type { IntegrityStatus } from '@/domain/integrity/types';
 import { deriveRollingUpsideTarget } from '@/domain/math/cryptoRisk';
 import { IndexedDbSnapshotCache } from '@/infrastructure/cache/indexedDbCache';
 import { createCapacitorNativeFetcher } from '@/infrastructure/http/nativeSafeFetch';
@@ -133,6 +134,31 @@ export function DashboardContainer({
   const hasAnyFreshSource = Object.values(integrityState.sources).some(
     (entry) => entry.status === 'FRESH',
   );
+  const macroSource = integrityState.sources[MACRO_SOURCE_ID];
+  const investmentsSource = integrityState.sources[INVESTMENTS_SOURCE_ID];
+  const pixSource = integrityState.sources[PIX_SOURCE_ID];
+
+  const cryptoSources = cryptoState.watchlist
+    .map((symbol) => integrityState.sources[cryptoSourceId(symbol)])
+    .filter((entry) => entry !== undefined);
+  const cryptoCapturedAtMs = cryptoSources.reduce<number | null>((latest, entry) => {
+    const ts = entry.snapshot?.capturedAtMs ?? null;
+    if (ts === null) return latest;
+    return latest === null || ts > latest ? ts : latest;
+  }, null);
+  const cryptoStatus: IntegrityStatus =
+    cryptoSources.length === 0
+      ? 'OFFLINE_EMPTY'
+      : cryptoSources.every((entry) => entry.status === 'FRESH')
+        ? 'FRESH'
+        : cryptoSources.some((entry) => entry.status === 'ANOMALY_BLOCKED')
+          ? 'ANOMALY_BLOCKED'
+          : cryptoSources.some((entry) => entry.status === 'STALE')
+            ? 'STALE'
+            : cryptoSources.some((entry) => entry.status === 'OFFLINE_FALLBACK')
+              ? 'OFFLINE_FALLBACK'
+              : 'OFFLINE_EMPTY';
+
   const canRecommendMacro = selectCanRecommendSource(integrityState, MACRO_SOURCE_ID);
   const canRecommendInvestments = selectCanRecommendSource(integrityState, INVESTMENTS_SOURCE_ID);
   const canRecommendPix = selectCanRecommendSource(integrityState, PIX_SOURCE_ID);
@@ -205,6 +231,8 @@ export function DashboardContainer({
               evaluation={macroEvaluation}
               windowDays={macroState.windowDays}
               isLoading={isBootstrapping}
+              sourceStatus={macroSource?.status ?? 'OFFLINE_EMPTY'}
+              sourceCapturedAtMs={macroSource?.snapshot?.capturedAtMs ?? null}
               onChangeWindowDays={macroState.setWindowDays}
             />
           ) : activeTab === 'investments' ? (
@@ -212,6 +240,8 @@ export function DashboardContainer({
               evaluation={investmentsEvaluation}
               expectedMonthlyDevalPct={investmentsState.expectedMonthlyDevalPct}
               isLoading={isBootstrapping}
+              sourceStatus={investmentsSource?.status ?? 'OFFLINE_EMPTY'}
+              sourceCapturedAtMs={investmentsSource?.snapshot?.capturedAtMs ?? null}
               onChangeExpectedMonthlyDevalPct={investmentsState.setExpectedMonthlyDevalPct}
               onOpenManageModal={() => {
                 setIsInvestmentsModalOpen(true);
@@ -220,17 +250,29 @@ export function DashboardContainer({
           ) : activeTab === 'crypto' ? (
             <CryptoWatchlistSection
               items={cryptoItems}
+              isLoading={isBootstrapping}
+              sourceStatus={cryptoStatus}
+              sourceCapturedAtMs={cryptoCapturedAtMs}
               onOpenManageModal={() => {
                 setIsCryptoModalOpen(true);
               }}
             />
           ) : activeTab === 'pix' ? (
-            <PixBestRateCard evaluation={pixEvaluation} onChangeCurrency={pixState.setCurrency} />
+            <PixBestRateCard
+              evaluation={pixEvaluation}
+              isLoading={isBootstrapping}
+              sourceStatus={pixSource?.status ?? 'OFFLINE_EMPTY'}
+              sourceCapturedAtMs={pixSource?.snapshot?.capturedAtMs ?? null}
+              onChangeCurrency={pixState.setCurrency}
+            />
           ) : (
             <CarryTradeSimulatorCard
               quotes={macroState.quotes}
               canRecommend={canRecommendMacro}
               bestBankTnaPct={investmentsEvaluation.bestPlazoFijo?.tnaClients ?? null}
+              isLoading={isBootstrapping}
+              sourceStatus={macroSource?.status ?? 'OFFLINE_EMPTY'}
+              sourceCapturedAtMs={macroSource?.snapshot?.capturedAtMs ?? null}
               values={simulatorValues}
               onChangeValues={setSimulatorValues}
             />

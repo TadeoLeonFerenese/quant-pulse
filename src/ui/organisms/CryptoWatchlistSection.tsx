@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronUp, Coins, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import type { CryptoMarketSnapshot, CryptoRiskEvaluation } from '@/domain/crypto/types';
+import type { IntegrityStatus } from '@/domain/integrity/types';
 import { Button } from '@/ui/atoms/Button';
 import {
   DESKTOP_LIST_LIMIT,
@@ -9,6 +10,7 @@ import {
   useMediaQuery,
 } from '@/ui/hooks/useMediaQuery';
 import { CryptoAssetRow } from '@/ui/molecules/CryptoAssetRow';
+import { SourceAttributionFooter } from '@/ui/molecules/SourceAttributionFooter';
 
 export interface CryptoWatchlistItem {
   readonly symbol: string;
@@ -18,10 +20,19 @@ export interface CryptoWatchlistItem {
 
 export interface CryptoWatchlistSectionProps {
   readonly items: readonly CryptoWatchlistItem[];
+  readonly isLoading?: boolean;
+  readonly sourceStatus?: IntegrityStatus;
+  readonly sourceCapturedAtMs?: number | null;
   readonly onOpenManageModal: () => void;
 }
 
-export function CryptoWatchlistSection({ items, onOpenManageModal }: CryptoWatchlistSectionProps) {
+export function CryptoWatchlistSection({
+  items,
+  isLoading = false,
+  sourceStatus,
+  sourceCapturedAtMs = null,
+  onOpenManageModal,
+}: CryptoWatchlistSectionProps) {
   const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -87,6 +98,15 @@ export function CryptoWatchlistSection({ items, onOpenManageModal }: CryptoWatch
           )}
         </Button>
       ) : null}
+
+      <SourceAttributionFooter
+        sources={[{ name: 'Binance (Spot + Futuros)', url: 'https://www.binance.com' }]}
+        status={
+          sourceStatus ?? (items.some((i) => i.snapshot !== null) ? 'FRESH' : 'OFFLINE_EMPTY')
+        }
+        capturedAtMs={sourceCapturedAtMs}
+        isSyncing={isLoading}
+      />
     </section>
   );
 }

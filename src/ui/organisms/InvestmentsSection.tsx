@@ -7,15 +7,19 @@ import {
   SlidersHorizontal,
   TrendingUp,
 } from 'lucide-react';
+import type { IntegrityStatus } from '@/domain/integrity/types';
 import type { InvestmentsSignalEvaluation } from '@/domain/investments/types';
 import { Button } from '@/ui/atoms/Button';
 import { StatusPill } from '@/ui/atoms/StatusPill';
 import { InvestmentAssetCard } from '@/ui/molecules/InvestmentAssetCard';
+import { SourceAttributionFooter } from '@/ui/molecules/SourceAttributionFooter';
 
 export interface InvestmentsSectionProps {
   readonly evaluation: InvestmentsSignalEvaluation;
   readonly expectedMonthlyDevalPct: number;
   readonly isLoading?: boolean;
+  readonly sourceStatus?: IntegrityStatus;
+  readonly sourceCapturedAtMs?: number | null;
   readonly onChangeExpectedMonthlyDevalPct: (pct: number) => void;
   readonly onOpenManageModal: () => void;
 }
@@ -30,6 +34,8 @@ export function InvestmentsSection({
   evaluation,
   expectedMonthlyDevalPct,
   isLoading = false,
+  sourceStatus,
+  sourceCapturedAtMs = null,
   onChangeExpectedMonthlyDevalPct,
   onOpenManageModal,
 }: InvestmentsSectionProps) {
@@ -199,6 +205,16 @@ export function InvestmentsSection({
               : 'Esperando precios verificados de CEDEARs (NVDA, SONY, AAPL, SPY...).'}
           </p>
         )}
+
+        <SourceAttributionFooter
+          sources={[
+            { name: 'ArgentinaDatos (BCRA)', url: 'https://argentinadatos.com' },
+            { name: 'Data912 (BYMA)', url: 'https://data912.com' },
+          ]}
+          status={sourceStatus ?? (evaluation.canRecommend ? 'FRESH' : 'OFFLINE_EMPTY')}
+          capturedAtMs={sourceCapturedAtMs}
+          isSyncing={isLoading}
+        />
       </section>
     </div>
   );

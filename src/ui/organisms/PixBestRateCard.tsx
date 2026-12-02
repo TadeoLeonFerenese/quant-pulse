@@ -1,5 +1,6 @@
 import { ArrowLeftRight, Award, ChevronDown, ChevronUp, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
+import type { IntegrityStatus } from '@/domain/integrity/types';
 import type { PixQuoteCurrency } from '@/domain/math/pixArbitrage';
 import type { PixSignalEvaluation } from '@/domain/pix/types';
 import { Button } from '@/ui/atoms/Button';
@@ -11,9 +12,13 @@ import {
   useMediaQuery,
 } from '@/ui/hooks/useMediaQuery';
 import { PixProviderRow } from '@/ui/molecules/PixProviderRow';
+import { SourceAttributionFooter } from '@/ui/molecules/SourceAttributionFooter';
 
 export interface PixBestRateCardProps {
   readonly evaluation: PixSignalEvaluation;
+  readonly isLoading?: boolean;
+  readonly sourceStatus?: IntegrityStatus;
+  readonly sourceCapturedAtMs?: number | null;
   readonly onChangeCurrency: (currency: PixQuoteCurrency) => void;
 }
 
@@ -35,7 +40,13 @@ function formatCheapestParts(
   };
 }
 
-export function PixBestRateCard({ evaluation, onChangeCurrency }: PixBestRateCardProps) {
+export function PixBestRateCard({
+  evaluation,
+  isLoading = false,
+  sourceStatus,
+  sourceCapturedAtMs = null,
+  onChangeCurrency,
+}: PixBestRateCardProps) {
   const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -175,6 +186,13 @@ export function PixBestRateCard({ evaluation, onChangeCurrency }: PixBestRateCar
           );
         })()
       )}
+
+      <SourceAttributionFooter
+        sources={[{ name: 'ComparaPix', url: 'https://comparapix.ar' }]}
+        status={sourceStatus ?? (evaluation.canRecommend ? 'FRESH' : 'OFFLINE_EMPTY')}
+        capturedAtMs={sourceCapturedAtMs}
+        isSyncing={isLoading}
+      />
     </section>
   );
 }
