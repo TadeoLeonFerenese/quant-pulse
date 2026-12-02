@@ -4,6 +4,8 @@ import {
   ARGENTINADATOS_PLAZO_FIJO_URL,
   DATA912_BONDS_URL,
   DATA912_CEDEARS_URL,
+  DATA912_NOTES_URL,
+  DATA912_STOCKS_URL,
   fetchInvestmentsSnapshot,
 } from './investmentsClient';
 
@@ -13,7 +15,9 @@ describe('fetchInvestmentsSnapshot', () => {
       'https://api.argentinadatos.com/v1/finanzas/tasas/plazoFijo',
     );
     expect(DATA912_CEDEARS_URL).toBe('https://data912.com/live/arg_cedears');
+    expect(DATA912_STOCKS_URL).toBe('https://data912.com/live/arg_stocks');
     expect(DATA912_BONDS_URL).toBe('https://data912.com/live/arg_bonds');
+    expect(DATA912_NOTES_URL).toBe('https://data912.com/live/arg_notes');
   });
 
   it('parses Plazo Fijo rates sorted descending, CEDEARs (NVDA, SONY), and Bonds (AL30, GD30) sanitizing unsafe URLs', async () => {
@@ -67,6 +71,26 @@ describe('fetchInvestmentsSnapshot', () => {
           ),
         );
       }
+      if (url === DATA912_STOCKS_URL) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([
+              { symbol: 'YPFD', px_bid: 37900, px_ask: 38100, c: 38000, pct_change: 1.9 },
+            ]),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url === DATA912_NOTES_URL) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([
+              { symbol: 'S31E5', px_bid: 120.5, px_ask: 121.0, c: 120.8, pct_change: 0.2 },
+            ]),
+            { status: 200 },
+          ),
+        );
+      }
       return Promise.resolve(new Response('Not found', { status: 404 }));
     });
 
@@ -88,7 +112,9 @@ describe('fetchInvestmentsSnapshot', () => {
     expect(result.data.plazoFijoRates).toHaveLength(2);
 
     expect(result.data.cedears.map((c) => c.symbol)).toEqual(['NVDA', 'SONY']);
+    expect(result.data.stocks.map((s) => s.symbol)).toEqual(['YPFD']);
     expect(result.data.bonds.map((b) => b.symbol)).toEqual(['AL30', 'GD30']);
+    expect(result.data.notes.map((n) => n.symbol)).toEqual(['S31E5']);
     expect(result.data.capturedAtMs).toBe(1_700_000_000_000);
   });
 

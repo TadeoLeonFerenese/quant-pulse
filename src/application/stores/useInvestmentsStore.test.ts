@@ -20,8 +20,14 @@ describe('useInvestmentsStore', () => {
         { symbol: 'NVDA', kind: 'CEDEAR', price: 18500, bid: 18480, ask: 18520, pctChange: -2.2 },
         { symbol: 'SONY', kind: 'CEDEAR', price: 12000, bid: 11980, ask: 12020, pctChange: 1.4 },
       ],
+      stocks: [
+        { symbol: 'YPFD', kind: 'ACCION', price: 38000, bid: 37900, ask: 38100, pctChange: 1.2 },
+      ],
       bonds: [
         { symbol: 'AL30', kind: 'BONO', price: 85000, bid: 84900, ask: 85100, pctChange: 0.3 },
+      ],
+      notes: [
+        { symbol: 'S31E5', kind: 'LECAP', price: 120.8, bid: 120.5, ask: 121.0, pctChange: 0.1 },
       ],
       capturedAtMs: 1_000,
     });

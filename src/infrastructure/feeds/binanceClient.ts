@@ -80,14 +80,48 @@ export async function fetchBinanceCryptoSnapshot(
     ),
   ]);
 
-  if (!premiumRes.ok) {
-    return premiumRes;
-  }
-  if (!oiRes.ok) {
-    return oiRes;
-  }
   if (!klinesRes.ok) {
+    if (!premiumRes.ok) {
+      return premiumRes;
+    }
     return klinesRes;
+  }
+
+  // Spot-only fallback when Binance Futures (fapi) rejects a valid Spot pair with HTTP 400/404
+  if (!premiumRes.ok || !oiRes.ok) {
+    const futuresHttpUnsupported =
+      (!premiumRes.ok && premiumRes.code === 'HTTP_ERROR') ||
+      (!oiRes.ok && oiRes.code === 'HTTP_ERROR');
+
+    if (futuresHttpUnsupported && klinesRes.data.length > 0) {
+      const latestSpotClose = klinesRes.data[klinesRes.data.length - 1];
+      if (
+        latestSpotClose !== undefined &&
+        Number.isFinite(latestSpotClose) &&
+        latestSpotClose > 0
+      ) {
+        return {
+          ok: true,
+          data: {
+            symbol,
+            pair,
+            markPrice: latestSpotClose,
+            fundingRate: 0,
+            openInterest: 0,
+            openInterestChangePct: 0,
+            dailyCloses: klinesRes.data,
+            capturedAtMs: Date.now(),
+          },
+        };
+      }
+    }
+
+    if (!premiumRes.ok) {
+      return premiumRes;
+    }
+    if (!oiRes.ok) {
+      return oiRes;
+    }
   }
 
   const prevOi = options.previousOpenInterest;

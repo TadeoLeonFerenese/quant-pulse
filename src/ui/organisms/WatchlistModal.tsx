@@ -9,6 +9,7 @@ import { ModalDialog } from '@/ui/molecules/ModalDialog';
 export interface WatchlistModalProps {
   readonly isOpen: boolean;
   readonly watchlist: readonly string[];
+  readonly suggestions?: readonly string[];
   readonly title?: string;
   readonly description?: string;
   readonly inputLabel?: string;
@@ -24,6 +25,7 @@ const VALID_SYMBOL_REGEX = /^[A-Z0-9]{2,12}$/;
 export function WatchlistModal({
   isOpen,
   watchlist,
+  suggestions = [],
   title = 'Gestionar Watchlist',
   description = 'Agregá o quitá activos de Binance (pares USDT).',
   inputLabel = 'Símbolo (ej. AVAX)',
@@ -81,6 +83,33 @@ export function WatchlistModal({
           </div>
           {error !== null ? <p className="text-xs text-rose-400">{error}</p> : null}
         </form>
+
+        {(() => {
+          const availableSuggestions = suggestions.filter((sym) => !watchlist.includes(sym));
+          if (availableSuggestions.length === 0) return null;
+          return (
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-medium text-slate-400">
+                Populares (1 toque)
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {availableSuggestions.map((sym) => (
+                  <button
+                    key={sym}
+                    type="button"
+                    onClick={() => {
+                      onAddSymbol(sym);
+                    }}
+                    className="inline-flex h-7 items-center gap-1 rounded-full border border-slate-800 bg-slate-950/80 px-2.5 font-mono text-[11px] text-slate-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-300"
+                  >
+                    <Plus className="h-3 w-3 text-slate-500" aria-hidden="true" />
+                    <span>{sym}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
 
         <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
           {watchlist.map((symbol) => {

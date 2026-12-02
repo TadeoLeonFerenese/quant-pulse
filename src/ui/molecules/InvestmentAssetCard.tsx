@@ -6,6 +6,7 @@ import {
   Clock,
   Minus,
   ShieldAlert,
+  Star,
   TrendingUp,
 } from 'lucide-react';
 import type { EvaluatedInvestmentAsset } from '@/domain/investments/types';
@@ -14,6 +15,8 @@ import { StatusPill, type StatusPillTone } from '@/ui/atoms/StatusPill';
 
 export interface InvestmentAssetCardProps {
   readonly asset: EvaluatedInvestmentAsset;
+  readonly isFavorite?: boolean;
+  readonly onToggleFavorite?: (symbol: string) => void;
 }
 
 const SIGNAL_META: Readonly<
@@ -80,7 +83,11 @@ function formatArsParts(value: number): { readonly integer: string; readonly dec
   };
 }
 
-export function InvestmentAssetCard({ asset }: InvestmentAssetCardProps) {
+export function InvestmentAssetCard({
+  asset,
+  isFavorite = false,
+  onToggleFavorite,
+}: InvestmentAssetCardProps) {
   const { quote, evaluation } = asset;
   const meta = SIGNAL_META[evaluation.signal];
 
@@ -105,6 +112,28 @@ export function InvestmentAssetCard({ asset }: InvestmentAssetCardProps) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
+            {onToggleFavorite !== undefined ? (
+              <button
+                type="button"
+                aria-label={
+                  isFavorite
+                    ? `Quitar ${quote.symbol} de favoritas`
+                    : `Guardar ${quote.symbol} en favoritas`
+                }
+                aria-pressed={isFavorite}
+                onClick={() => {
+                  onToggleFavorite(quote.symbol);
+                }}
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-800 hover:text-amber-300"
+              >
+                <Star
+                  className={`h-3.5 w-3.5 ${
+                    isFavorite ? 'fill-amber-400 text-amber-400' : 'text-slate-500'
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+            ) : null}
             <span className="font-mono text-sm font-bold text-slate-100">{quote.symbol}</span>
             <span className="rounded border border-slate-800 bg-slate-900 px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
               {quote.kind}

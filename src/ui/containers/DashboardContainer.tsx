@@ -241,11 +241,13 @@ export function DashboardContainer({
           ) : activeTab === 'investments' ? (
             <InvestmentsSection
               evaluation={investmentsEvaluation}
+              watchlist={investmentsState.watchlist}
               expectedMonthlyDevalPct={investmentsState.expectedMonthlyDevalPct}
               isLoading={isBootstrapping}
               sourceStatus={investmentsSource?.status ?? 'OFFLINE_EMPTY'}
               sourceCapturedAtMs={investmentsSource?.snapshot?.capturedAtMs ?? null}
               onChangeExpectedMonthlyDevalPct={investmentsState.setExpectedMonthlyDevalPct}
+              onToggleFavorite={investmentsState.toggleSymbol}
               onOpenManageModal={() => {
                 setIsInvestmentsModalOpen(true);
               }}
@@ -256,6 +258,7 @@ export function DashboardContainer({
               isLoading={isBootstrapping}
               sourceStatus={cryptoStatus}
               sourceCapturedAtMs={cryptoCapturedAtMs}
+              onQuickAddSymbol={handleAddCryptoSymbol}
               onOpenManageModal={() => {
                 setIsCryptoModalOpen(true);
               }}
@@ -308,6 +311,7 @@ export function DashboardContainer({
       <WatchlistModal
         isOpen={isCryptoModalOpen}
         watchlist={cryptoState.watchlist}
+        suggestions={['AVAX', 'DOGE', 'SUI', 'DOT', 'TON', 'ARB', 'LTC', 'UNI', 'AAVE', 'NEAR']}
         onAddSymbol={handleAddCryptoSymbol}
         onRemoveSymbol={handleRemoveCryptoSymbol}
         onClose={() => {
@@ -318,10 +322,11 @@ export function DashboardContainer({
       <WatchlistModal
         isOpen={isInvestmentsModalOpen}
         watchlist={investmentsState.watchlist}
+        suggestions={['META', 'AMD', 'NFLX', 'DIS', 'QQQ', 'BABA', 'PAMP', 'BMA', 'AL35', 'GD35']}
         title="Gestionar Inversiones"
-        description="Agregá o quitá CEDEARs y bonos argentinos (ej. TSLA, KO, MSFT, AL30)."
-        inputLabel="Ticker (ej. TSLA)"
-        placeholder="TSLA"
+        description="Agregá o quitá CEDEARs, acciones argentinas, bonos y letras."
+        inputLabel="Ticker (ej. META, YPFD, AL35)"
+        placeholder="META"
         pairSuffix=""
         onAddSymbol={(symbol) => {
           useInvestmentsStore.getState().addSymbol(symbol);

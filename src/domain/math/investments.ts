@@ -1,4 +1,4 @@
-export type MarketAssetKind = 'CEDEAR' | 'BONO' | 'LECAP';
+export type MarketAssetKind = 'CEDEAR' | 'ACCION' | 'BONO' | 'LECAP';
 
 export type FixedIncomeVerdict = 'FAVORS_RATE' | 'FAVORS_DOLLAR' | 'NEUTRAL';
 
@@ -189,6 +189,8 @@ export function evaluateMarketAssetSignal(input: MarketAssetSignalInput): Market
     plainSummary:
       input.kind === 'CEDEAR'
         ? 'Precio estable hoy. Ideal para acumular de a poco en dólares implícitos.'
-        : 'Cotización estable dentro de rango normal.',
+        : input.kind === 'ACCION'
+          ? 'Acción local estable hoy. Seguí el volumen antes de ampliar posición.'
+          : 'Cotización estable dentro de rango normal.',
   };
 }

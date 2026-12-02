@@ -100,4 +100,31 @@ describe('fetchBinanceCryptoSnapshot', () => {
       expect(downRes.code).toBe('NETWORK_ERROR');
     }
   });
+
+  it('falls back cleanly to Spot klines when a Binance Spot pair has no Perpetual Futures contract', async () => {
+    const spotOnlyFetch = vi.fn<typeof fetch>((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/fapi/v1/')) {
+        return Promise.resolve(
+          new Response('{"code":-1121,"msg":"Invalid symbol."}', { status: 400 }),
+        );
+      }
+      if (url.includes('/api/v3/klines?symbol=NEXO')) {
+        const klines = Array.from({ length: 25 }, (_, i) =>
+          makeKline((1.1 + i * 0.01).toFixed(4), i),
+        );
+        return Promise.resolve(new Response(JSON.stringify(klines), { status: 200 }));
+      }
+      return Promise.resolve(new Response('Not found', { status: 404 }));
+    });
+
+    const result = await fetchBinanceCryptoSnapshot('NEXO', createSafeFetcher(spotOnlyFetch));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.symbol).toBe('NEXO');
+      expect(result.data.markPrice).toBeCloseTo(1.34, 4);
+      expect(result.data.openInterest).toBe(0);
+      expect(result.data.dailyCloses).toHaveLength(25);
+    }
+  });
 });

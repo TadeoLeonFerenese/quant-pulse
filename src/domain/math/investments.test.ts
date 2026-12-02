@@ -123,6 +123,17 @@ describe('investments quantitative math', () => {
     expect(neutralBond.signal).toBe('NEUTRAL');
     expect(neutralBond.plainSummary).toContain('rango normal');
 
+    const neutralStock = evaluateMarketAssetSignal({
+      symbol: 'YPFD',
+      kind: 'ACCION',
+      price: 38000,
+      bid: 37950,
+      ask: 38050,
+      pctChange: 0.1,
+    });
+    expect(neutralStock.signal).toBe('NEUTRAL');
+    expect(neutralStock.plainSummary).toContain('Acción local');
+
     const invalid = evaluateMarketAssetSignal({
       symbol: 'BAD',
       kind: 'CEDEAR',

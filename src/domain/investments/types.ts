@@ -8,13 +8,29 @@ export const DEFAULT_INVESTMENT_WATCHLIST: readonly string[] = [
   'NVDA',
   'SONY',
   'AAPL',
+  'MSFT',
+  'GOOGL',
+  'AMZN',
+  'TSLA',
   'SPY',
   'MELI',
+  'KO',
+  'YPFD',
+  'GGAL',
   'AL30',
   'GD30',
 ];
 
-export const DEFAULT_BOND_SYMBOLS: readonly string[] = ['AL30', 'GD30', 'AL30D', 'GD30D'];
+export const DEFAULT_BOND_SYMBOLS: readonly string[] = [
+  'AL30',
+  'GD30',
+  'AL35',
+  'GD35',
+  'AE38',
+  'AL41',
+  'AL30D',
+  'GD30D',
+];
 
 export interface PlazoFijoRateEntry {
   readonly entity: string;
@@ -35,7 +51,9 @@ export interface MarketAssetQuote {
 export interface InvestmentsMarketSnapshot {
   readonly plazoFijoRates: readonly PlazoFijoRateEntry[];
   readonly cedears: readonly MarketAssetQuote[];
+  readonly stocks: readonly MarketAssetQuote[];
   readonly bonds: readonly MarketAssetQuote[];
+  readonly notes: readonly MarketAssetQuote[];
   readonly capturedAtMs: number;
 }
 
@@ -47,7 +65,13 @@ export interface EvaluatedInvestmentAsset {
 export interface InvestmentsSignalEvaluation {
   readonly canRecommend: boolean;
   readonly bestPlazoFijo: PlazoFijoRateEntry | null;
+  readonly allPlazoFijoRates: readonly PlazoFijoRateEntry[];
   readonly fixedIncomeEvaluation: FixedIncomeEvaluationResult | null;
   readonly bonds: readonly EvaluatedInvestmentAsset[];
   readonly cedears: readonly EvaluatedInvestmentAsset[];
+  readonly stocks: readonly EvaluatedInvestmentAsset[];
+  readonly notes: readonly EvaluatedInvestmentAsset[];
+  readonly allCedears: readonly EvaluatedInvestmentAsset[];
+  readonly allStocks: readonly EvaluatedInvestmentAsset[];
+  readonly allBondsAndNotes: readonly EvaluatedInvestmentAsset[];
 }

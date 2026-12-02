@@ -10,7 +10,9 @@ import type { MarketAssetKind } from '@/domain/math/investments';
 export const ARGENTINADATOS_PLAZO_FIJO_URL =
   'https://api.argentinadatos.com/v1/finanzas/tasas/plazoFijo';
 export const DATA912_CEDEARS_URL = 'https://data912.com/live/arg_cedears';
+export const DATA912_STOCKS_URL = 'https://data912.com/live/arg_stocks';
 export const DATA912_BONDS_URL = 'https://data912.com/live/arg_bonds';
+export const DATA912_NOTES_URL = 'https://data912.com/live/arg_notes';
 
 function sanitizeHttpsUrl(raw: string | null | undefined): string | null {
   if (typeof raw !== 'string') {
@@ -117,26 +119,40 @@ function createData912QuotesSchema(kind: MarketAssetKind) {
 }
 
 const data912CedearsSchema = createData912QuotesSchema('CEDEAR');
+const data912StocksSchema = createData912QuotesSchema('ACCION');
 const data912BondsSchema = createData912QuotesSchema('BONO');
+const data912NotesSchema = createData912QuotesSchema('LECAP');
 
 export async function fetchInvestmentsSnapshot(
   fetcher: HttpFetcherPort,
   options: { readonly timeoutMs?: number; readonly now?: () => number } = {},
 ): Promise<FetchResult<InvestmentsMarketSnapshot>> {
-  const [pfRes, cedearsRes, bondsRes] = await Promise.all([
+  const [pfRes, cedearsRes, stocksRes, bondsRes, notesRes] = await Promise.all([
     fetcher.fetchJson(ARGENTINADATOS_PLAZO_FIJO_URL, plazoFijoRatesSchema, options.timeoutMs),
     fetcher.fetchJson(DATA912_CEDEARS_URL, data912CedearsSchema, options.timeoutMs),
+    fetcher.fetchJson(DATA912_STOCKS_URL, data912StocksSchema, options.timeoutMs),
     fetcher.fetchJson(DATA912_BONDS_URL, data912BondsSchema, options.timeoutMs),
+    fetcher.fetchJson(DATA912_NOTES_URL, data912NotesSchema, options.timeoutMs),
   ]);
 
   const plazoFijoRates = pfRes.ok ? pfRes.data : [];
   const cedears = cedearsRes.ok ? cedearsRes.data : [];
+  const stocks = stocksRes.ok ? stocksRes.data : [];
   const bonds = bondsRes.ok ? bondsRes.data : [];
+  const notes = notesRes.ok ? notesRes.data : [];
 
-  if (plazoFijoRates.length === 0 && cedears.length === 0 && bonds.length === 0) {
+  if (
+    plazoFijoRates.length === 0 &&
+    cedears.length === 0 &&
+    stocks.length === 0 &&
+    bonds.length === 0 &&
+    notes.length === 0
+  ) {
     if (!pfRes.ok) return pfRes;
     if (!cedearsRes.ok) return cedearsRes;
+    if (!stocksRes.ok) return stocksRes;
     if (!bondsRes.ok) return bondsRes;
+    if (!notesRes.ok) return notesRes;
     return {
       ok: false,
       code: 'INVALID_PAYLOAD',
@@ -149,7 +165,9 @@ export async function fetchInvestmentsSnapshot(
     data: {
       plazoFijoRates,
       cedears,
+      stocks,
       bonds,
+      notes,
       capturedAtMs: (options.now ?? Date.now)(),
     },
   };
