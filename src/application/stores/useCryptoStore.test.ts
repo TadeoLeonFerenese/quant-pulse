@@ -21,17 +21,28 @@ describe('useCryptoStore', () => {
     useCryptoStore.getState().reset();
   });
 
-  it('initializes with ADA and major cryptos in default watchlist and supports adding/removing symbols', () => {
+  it('initializes with expanded default watchlist and default favorites, and supports adding, removing, and toggling favorites', () => {
     const initial = useCryptoStore.getState().watchlist;
-    expect(initial).toEqual(['BTC', 'ETH', 'ADA', 'SOL', 'BNB', 'XRP', 'LINK']);
+    expect(initial.length).toBeGreaterThanOrEqual(12);
+    expect(initial.slice(0, 7)).toEqual(['BTC', 'ETH', 'ADA', 'SOL', 'BNB', 'XRP', 'LINK']);
+    expect(useCryptoStore.getState().favorites).toEqual(['BTC', 'ETH', 'ADA', 'SOL']);
 
     useCryptoStore.getState().addSymbol(' avax ');
     useCryptoStore.getState().addSymbol('ADA'); // duplicate ignored
     expect(useCryptoStore.getState().watchlist).toContain('AVAX');
     expect(useCryptoStore.getState().watchlist.filter((s) => s === 'ADA')).toHaveLength(1);
 
+    // Toggle favorite on and off
+    useCryptoStore.getState().toggleFavorite('avax');
+    expect(useCryptoStore.getState().favorites).toContain('AVAX');
+    useCryptoStore.getState().toggleFavorite('AVAX');
+    expect(useCryptoStore.getState().favorites).not.toContain('AVAX');
+
+    // Removing a favorited symbol cleans it from favorites too
+    useCryptoStore.getState().toggleFavorite('AVAX');
     useCryptoStore.getState().removeSymbol('AVAX');
     expect(useCryptoStore.getState().watchlist).not.toContain('AVAX');
+    expect(useCryptoStore.getState().favorites).not.toContain('AVAX');
   });
 
   it('evaluates stored ADA snapshot and respects Core 3 fail-closed gate', () => {

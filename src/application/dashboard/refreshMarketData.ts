@@ -16,7 +16,7 @@ import { rankPixProviders } from '@/domain/math/pixArbitrage';
 import type { PixProviderQuote } from '@/domain/pix/types';
 import { fetchBinanceCryptoSnapshot } from '@/infrastructure/feeds/binanceClient';
 import { fetchComparaPixQuotes } from '@/infrastructure/feeds/comparaPixClient';
-import { fetchDolarApiQuotes } from '@/infrastructure/feeds/dolarApiClient';
+import { fetchDolarApiQuotes, fetchMacroGapHistory } from '@/infrastructure/feeds/dolarApiClient';
 import { fetchInvestmentsSnapshot } from '@/infrastructure/feeds/investmentsClient';
 
 export const MACRO_SOURCE_ID = 'macro:dolarapi';
@@ -76,18 +76,32 @@ export async function refreshMacroFeed(
   deps: RefreshMarketDataDeps,
 ): Promise<FetchWithIntegrityOutcome<FxQuoteMap>> {
   const baseline = useIntegrityStore.getState().baselines[MACRO_SOURCE_ID] ?? [];
+  const shouldHydrateHistory = !useMacroStore.getState().hasHydratedHistory;
 
-  const outcome = await runWithIntegrity<FxQuoteMap>({
-    sourceId: MACRO_SOURCE_ID,
-    fetchData: () => fetchDolarApiQuotes(deps.fetcher, deps.timeoutMs),
-    extractPrice: (quotes) => quotes.MEP.ask,
-    baseline,
-    cache: deps.cache,
-    ...(deps.now !== undefined ? { now: deps.now } : {}),
-    ...(deps.staleThresholdMs !== undefined ? { staleThresholdMs: deps.staleThresholdMs } : {}),
-  });
+  const [outcome, historyResult] = await Promise.all([
+    runWithIntegrity<FxQuoteMap>({
+      sourceId: MACRO_SOURCE_ID,
+      fetchData: () => fetchDolarApiQuotes(deps.fetcher, deps.timeoutMs),
+      extractPrice: (quotes) => quotes.MEP.ask,
+      baseline,
+      cache: deps.cache,
+      ...(deps.now !== undefined ? { now: deps.now } : {}),
+      ...(deps.staleThresholdMs !== undefined ? { staleThresholdMs: deps.staleThresholdMs } : {}),
+    }),
+    shouldHydrateHistory
+      ? fetchMacroGapHistory(deps.fetcher, {
+          ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}),
+        })
+      : Promise.resolve(null),
+  ]);
 
   useIntegrityStore.getState().recordOutcome(outcome.state, outcome.acceptedTick);
+
+  if (historyResult !== null && historyResult.ok) {
+    useMacroStore
+      .getState()
+      .setGapHistory(historyResult.data.blueGaps, historyResult.data.criptoGaps);
+  }
 
   if (outcome.state.snapshot !== null) {
     const quotes = outcome.state.snapshot.data;
@@ -97,7 +111,7 @@ export async function refreshMacroFeed(
       const blueGap = calculateSpreadPct(quotes.BLUE.ask, quotes.MEP.ask);
       const criptoGap = calculateSpreadPct(quotes.CRIPTO.ask, quotes.MEP.ask);
       if (blueGap !== null && criptoGap !== null) {
-        useMacroStore.getState().appendGapSample(blueGap, criptoGap);
+        useMacroStore.getState().syncLiveGapSample(blueGap, criptoGap);
       }
     }
   }

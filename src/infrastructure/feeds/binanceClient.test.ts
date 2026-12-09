@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSafeFetcher } from '@/infrastructure/http/safeFetch';
-import { fetchBinanceCryptoSnapshot } from './binanceClient';
+import { fetchBinanceCryptoSnapshot, fetchBinanceKlines } from './binanceClient';
 
 const makeKline = (close: string, idx: number) => [
   1_700_000_000_000 + idx * 86_400_000,
@@ -69,6 +69,14 @@ describe('fetchBinanceCryptoSnapshot', () => {
     expect(result.data.openInterest).toBe(245_000_000.5);
     expect(result.data.dailyCloses).toHaveLength(25);
     expect(result.data.dailyCloses[0]).toBe(0.58);
+    expect(result.data.dailyCandles).toHaveLength(25);
+    expect(result.data.dailyCandles?.[0]).toMatchObject({
+      open: 0.58,
+      high: 0.58,
+      low: 0.58,
+      close: 0.58,
+      volume: 1000,
+    });
   });
 
   it('rejects malformed string numbers as INVALID_PAYLOAD and propagates upstream errors cleanly', async () => {
@@ -125,6 +133,66 @@ describe('fetchBinanceCryptoSnapshot', () => {
       expect(result.data.markPrice).toBeCloseTo(1.34, 4);
       expect(result.data.openInterest).toBe(0);
       expect(result.data.dailyCloses).toHaveLength(25);
+      expect(result.data.dailyCandles).toHaveLength(25);
     }
+  });
+
+  it('fetches on-demand OHLCV klines for requested timeframe (1h, 4h, 1d, 1w)', async () => {
+    const fetchSpy = vi.fn<typeof fetch>((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      expect(url).toContain('/api/v3/klines?symbol=BTCUSDT&interval=4h&limit=48');
+      const klines = [
+        [
+          1_700_000_000_000,
+          '90000.00',
+          '91500.00',
+          '89500.00',
+          '91000.00',
+          '1250.5',
+          1_700_014_400_000,
+          '1000',
+          100,
+          '600',
+          '500',
+          '0',
+        ],
+        [
+          1_700_014_400_000,
+          '91000.00',
+          '92000.00',
+          '90200.00',
+          '90500.00',
+          '980.25',
+          1_700_028_800_000,
+          '1000',
+          90,
+          '500',
+          '400',
+          '0',
+        ],
+      ];
+      return Promise.resolve(new Response(JSON.stringify(klines), { status: 200 }));
+    });
+
+    const res = await fetchBinanceKlines('btc', '4h', createSafeFetcher(fetchSpy), { limit: 48 });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+
+    expect(res.data).toHaveLength(2);
+    expect(res.data[0]).toMatchObject({
+      timestampMs: 1_700_000_000_000,
+      open: 90_000,
+      high: 91_500,
+      low: 89_500,
+      close: 91_000,
+      volume: 1250.5,
+    });
+    expect(res.data[1]).toMatchObject({
+      open: 91_000,
+      high: 92_000,
+      low: 90_200,
+      close: 90_500,
+      volume: 980.25,
+    });
   });
 });

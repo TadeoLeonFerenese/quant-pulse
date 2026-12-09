@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
   TrendingUp,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { IntegrityStatus } from '@/domain/integrity/types';
 import type {
   EvaluatedInvestmentAsset,
@@ -19,8 +19,12 @@ import type {
 import { tnaToEffectiveMonthlyRate, tnaToTeaPct } from '@/domain/math/investments';
 import { Button } from '@/ui/atoms/Button';
 import { StatusPill } from '@/ui/atoms/StatusPill';
-import { InvestmentAssetCard } from '@/ui/molecules/InvestmentAssetCard';
+import { InvestmentAssetRow } from '@/ui/molecules/InvestmentAssetRow';
 import { SourceAttributionFooter } from '@/ui/molecules/SourceAttributionFooter';
+import {
+  InvestmentDetailSheet,
+  type InvestmentHistoryLoader,
+} from '@/ui/organisms/InvestmentDetailSheet';
 
 export type InvestmentCategoryTab = 'favorites' | 'cedears' | 'stocks' | 'bonds' | 'plazofijo';
 export type SignalFilter = 'ALL' | 'OPPORTUNITY' | 'TREND_UP';
@@ -34,6 +38,7 @@ export interface InvestmentsSectionProps {
   readonly sourceCapturedAtMs?: number | null;
   readonly onChangeExpectedMonthlyDevalPct: (pct: number) => void;
   readonly onToggleFavorite?: (symbol: string) => void;
+  readonly loadInvestmentHistory?: InvestmentHistoryLoader;
   readonly onOpenManageModal: () => void;
 }
 
@@ -56,6 +61,10 @@ function isSafeHttpsUrl(url: string | null): url is string {
   return url !== null && url.startsWith('https://');
 }
 
+function assetKey(asset: EvaluatedInvestmentAsset): string {
+  return `${asset.quote.kind}:${asset.quote.symbol}`;
+}
+
 export function InvestmentsSection({
   evaluation,
   watchlist = [],
@@ -65,12 +74,14 @@ export function InvestmentsSection({
   sourceCapturedAtMs = null,
   onChangeExpectedMonthlyDevalPct,
   onToggleFavorite,
+  loadInvestmentHistory,
   onOpenManageModal,
 }: InvestmentsSectionProps) {
   const [category, setCategory] = useState<InvestmentCategoryTab>('favorites');
   const [searchQuery, setSearchQuery] = useState('');
   const [signalFilter, setSignalFilter] = useState<SignalFilter>('ALL');
   const [visibleLimit, setVisibleLimit] = useState(INITIAL_PAGE_SIZE);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
   const favoriteSet = useMemo(
     () => new Set(watchlist.map((sym) => sym.trim().toUpperCase())),
@@ -144,6 +155,25 @@ export function InvestmentsSection({
 
   const visibleAssets = filteredAssets.slice(0, visibleLimit);
   const remainingAssets = Math.max(0, filteredAssets.length - visibleAssets.length);
+
+  // Resolved on every render so the open detail keeps showing live quotes.
+  const selectedAsset = useMemo<EvaluatedInvestmentAsset | null>(() => {
+    if (selectedKey === null) {
+      return null;
+    }
+    return (
+      fullMarketCatalog.find((item) => assetKey(item) === selectedKey) ??
+      favoriteAssets.find((item) => assetKey(item) === selectedKey) ??
+      null
+    );
+  }, [favoriteAssets, fullMarketCatalog, selectedKey]);
+
+  const handleSelectAsset = useCallback((asset: EvaluatedInvestmentAsset) => {
+    setSelectedKey(assetKey(asset));
+  }, []);
+  const handleCloseDetail = useCallback(() => {
+    setSelectedKey(null);
+  }, []);
 
   const handleSelectCategory = (next: InvestmentCategoryTab) => {
     setCategory(next);
@@ -290,35 +320,45 @@ export function InvestmentsSection({
           </Button>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-          {(
-            [
-              { id: 'favorites', label: 'Favoritas', count: favoriteAssets.length },
-              { id: 'cedears', label: 'CEDEARs', count: evaluation.allCedears.length },
-              { id: 'stocks', label: 'Acciones AR', count: evaluation.allStocks.length },
-              {
-                id: 'bonds',
-                label: 'Bonos y Letras',
-                count: evaluation.allBondsAndNotes.length,
-              },
-              { id: 'plazofijo', label: 'Bancos PF', count: evaluation.allPlazoFijoRates.length },
-            ] as const
-          ).map((item) => (
-            <Button
-              key={item.id}
-              variant={category === item.id ? 'primary' : 'secondary'}
-              size="sm"
-              aria-pressed={category === item.id}
-              onClick={() => {
-                handleSelectCategory(item.id);
-              }}
-            >
-              <span>{item.label}</span>
-              {item.count > 0 ? (
-                <span className="font-mono text-[10px] opacity-80">({item.count})</span>
-              ) : null}
-            </Button>
-          ))}
+        <div className="relative">
+          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-1 pr-6 touch-pan-x">
+            {(
+              [
+                { id: 'favorites', label: 'Favoritas', count: favoriteAssets.length },
+                { id: 'cedears', label: 'CEDEARs', count: evaluation.allCedears.length },
+                { id: 'stocks', label: 'Acciones AR', count: evaluation.allStocks.length },
+                {
+                  id: 'bonds',
+                  label: 'Bonos y Letras',
+                  count: evaluation.allBondsAndNotes.length,
+                },
+                {
+                  id: 'plazofijo',
+                  label: 'Bancos PF',
+                  count: evaluation.allPlazoFijoRates.length,
+                },
+              ] as const
+            ).map((item) => (
+              <Button
+                key={item.id}
+                variant={category === item.id ? 'primary' : 'secondary'}
+                size="sm"
+                aria-pressed={category === item.id}
+                onClick={() => {
+                  handleSelectCategory(item.id);
+                }}
+              >
+                <span>{item.label}</span>
+                {item.count > 0 ? (
+                  <span className="font-mono text-[10px] opacity-80">({item.count})</span>
+                ) : null}
+              </Button>
+            ))}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-slate-900 to-transparent"
+          />
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -428,12 +468,13 @@ export function InvestmentsSection({
           )
         ) : visibleAssets.length > 0 ? (
           <div className="space-y-3">
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="divide-y divide-slate-800/80 overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/70">
               {visibleAssets.map((asset) => (
-                <InvestmentAssetCard
-                  key={`${asset.quote.kind}:${asset.quote.symbol}`}
+                <InvestmentAssetRow
+                  key={assetKey(asset)}
                   asset={asset}
                   isFavorite={favoriteSet.has(asset.quote.symbol)}
+                  onSelect={handleSelectAsset}
                   {...(onToggleFavorite !== undefined ? { onToggleFavorite } : {})}
                 />
               ))}
@@ -472,6 +513,14 @@ export function InvestmentsSection({
           isSyncing={isLoading}
         />
       </section>
+
+      <InvestmentDetailSheet
+        asset={selectedAsset}
+        isFavorite={selectedAsset !== null && favoriteSet.has(selectedAsset.quote.symbol)}
+        onClose={handleCloseDetail}
+        {...(loadInvestmentHistory !== undefined ? { loadHistory: loadInvestmentHistory } : {})}
+        {...(onToggleFavorite !== undefined ? { onToggleFavorite } : {})}
+      />
     </div>
   );
 }

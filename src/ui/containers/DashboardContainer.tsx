@@ -22,10 +22,14 @@ import {
 } from '@/application/stores/useInvestmentsStore';
 import { selectMacroEvaluation, useMacroStore } from '@/application/stores/useMacroStore';
 import { selectPixEvaluation, usePixStore } from '@/application/stores/usePixStore';
+import type { BinanceKlineInterval } from '@/domain/charts/types';
 import type { HttpFetcherPort, SnapshotCachePort } from '@/domain/integrity/ports';
 import type { IntegrityStatus } from '@/domain/integrity/types';
 import { deriveRollingUpsideTarget } from '@/domain/math/cryptoRisk';
+import type { MarketAssetKind } from '@/domain/math/investments';
 import { IndexedDbSnapshotCache } from '@/infrastructure/cache/indexedDbCache';
+import { fetchBinanceKlines } from '@/infrastructure/feeds/binanceClient';
+import { fetchInvestmentHistory } from '@/infrastructure/feeds/investmentsClient';
 import { createCapacitorNativeFetcher } from '@/infrastructure/http/nativeSafeFetch';
 import { createSafeFetcher } from '@/infrastructure/http/safeFetch';
 import { DashboardHeader } from '@/ui/molecules/DashboardHeader';
@@ -206,6 +210,17 @@ export function DashboardContainer({
     useIntegrityStore.getState().removeSource(cryptoSourceId(symbol));
   }, []);
 
+  const handleLoadInvestmentHistory = useCallback(
+    (kind: MarketAssetKind, symbol: string) => fetchInvestmentHistory(kind, symbol, deps.fetcher),
+    [deps.fetcher],
+  );
+
+  const handleLoadCryptoCandles = useCallback(
+    (symbol: string, interval: BinanceKlineInterval) =>
+      fetchBinanceKlines(symbol, interval, deps.fetcher),
+    [deps.fetcher],
+  );
+
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-slate-950 text-slate-100">
       <div className="relative mx-auto flex h-full w-full max-w-5xl flex-col gap-3 p-2.5 sm:gap-4 sm:p-6">
@@ -227,7 +242,9 @@ export function DashboardContainer({
 
         <DashboardTabs activeTab={activeTab} onSelectTab={setActiveTab} />
 
-        <main className="min-h-0 flex-1 overflow-y-auto pb-16">
+        <main
+          className={`min-h-0 flex-1 overflow-y-auto ${activeTab === 'dollars' ? 'pb-16' : 'pb-4'}`}
+        >
           {activeTab === 'dollars' ? (
             <MacroTrafficLightCard
               quotes={macroState.quotes}
@@ -248,6 +265,7 @@ export function DashboardContainer({
               sourceCapturedAtMs={investmentsSource?.snapshot?.capturedAtMs ?? null}
               onChangeExpectedMonthlyDevalPct={investmentsState.setExpectedMonthlyDevalPct}
               onToggleFavorite={investmentsState.toggleSymbol}
+              loadInvestmentHistory={handleLoadInvestmentHistory}
               onOpenManageModal={() => {
                 setIsInvestmentsModalOpen(true);
               }}
@@ -255,10 +273,13 @@ export function DashboardContainer({
           ) : activeTab === 'crypto' ? (
             <CryptoWatchlistSection
               items={cryptoItems}
+              favorites={cryptoState.favorites}
               isLoading={isBootstrapping}
               sourceStatus={cryptoStatus}
               sourceCapturedAtMs={cryptoCapturedAtMs}
               onQuickAddSymbol={handleAddCryptoSymbol}
+              onToggleFavorite={cryptoState.toggleFavorite}
+              loadCryptoCandles={handleLoadCryptoCandles}
               onOpenManageModal={() => {
                 setIsCryptoModalOpen(true);
               }}
@@ -274,17 +295,19 @@ export function DashboardContainer({
           )}
         </main>
 
-        <button
-          type="button"
-          aria-label="Abrir simulador"
-          onClick={() => {
-            setIsSimulatorModalOpen(true);
-          }}
-          className="absolute right-3 bottom-3 z-30 inline-flex h-10 items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-4 text-xs font-semibold text-slate-100 shadow-lg shadow-slate-950/80 transition-colors hover:border-emerald-500/50 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 sm:right-6 sm:bottom-6"
-        >
-          <Calculator className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
-          <span>Simular</span>
-        </button>
+        {activeTab === 'dollars' ? (
+          <button
+            type="button"
+            aria-label="Abrir simulador"
+            onClick={() => {
+              setIsSimulatorModalOpen(true);
+            }}
+            className="absolute right-3 bottom-3 z-30 inline-flex h-10 items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-4 text-xs font-semibold text-slate-100 shadow-lg shadow-slate-950/80 transition-colors hover:border-emerald-500/50 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 sm:right-6 sm:bottom-6"
+          >
+            <Calculator className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+            <span>Simular</span>
+          </button>
+        ) : null}
       </div>
 
       <ModalDialog
@@ -311,7 +334,7 @@ export function DashboardContainer({
       <WatchlistModal
         isOpen={isCryptoModalOpen}
         watchlist={cryptoState.watchlist}
-        suggestions={['AVAX', 'DOGE', 'SUI', 'DOT', 'TON', 'ARB', 'LTC', 'UNI', 'AAVE', 'NEAR']}
+        suggestions={['AVAX', 'ARB', 'OP', 'NEAR', 'ATOM', 'PEPE', 'TRX', 'XLM', 'HBAR', 'POL']}
         onAddSymbol={handleAddCryptoSymbol}
         onRemoveSymbol={handleRemoveCryptoSymbol}
         onClose={() => {

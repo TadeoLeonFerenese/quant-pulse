@@ -7,6 +7,11 @@ export interface ModalDialogProps {
   readonly title: string;
   readonly description?: string;
   readonly size?: 'md' | 'lg';
+  /**
+   * `center`: classic centered dialog.
+   * `sheet`: bottom sheet on mobile (TradingView-style detail), centered again from `sm`.
+   */
+  readonly placement?: 'center' | 'sheet';
   readonly onClose: () => void;
   readonly children: ReactNode;
 }
@@ -16,6 +21,7 @@ export function ModalDialog({
   title,
   description,
   size = 'md',
+  placement = 'center',
   onClose,
   children,
 }: ModalDialogProps) {
@@ -52,20 +58,36 @@ export function ModalDialog({
     return null;
   }
 
+  const isSheet = placement === 'sheet';
+  const backdropClass = isSheet
+    ? 'items-end justify-center p-0 sm:items-center sm:p-4'
+    : 'items-center justify-center p-4';
+  const panelShapeClass = isSheet
+    ? 'max-h-[92dvh] rounded-t-2xl border-b-0 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-h-[88dvh] sm:rounded-xl sm:border-b sm:pb-6'
+    : 'max-h-[88dvh] rounded-xl';
+
   return (
     <div
       data-testid="modal-backdrop"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
+      className={`fixed inset-0 z-50 flex bg-slate-950/80 ${backdropClass}`}
     >
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`flex max-h-[88dvh] h-fit w-full flex-col rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-2xl sm:p-6 ${
+        data-placement={placement}
+        className={`flex h-fit w-full flex-col border border-slate-800 bg-slate-900 p-4 shadow-2xl sm:p-6 ${panelShapeClass} ${
           size === 'lg' ? 'max-w-xl' : 'max-w-md'
         }`}
       >
+        {isSheet ? (
+          <span
+            data-sheet-handle
+            aria-hidden="true"
+            className="mx-auto -mt-1 mb-3 block h-1 w-10 shrink-0 rounded-full bg-slate-700 sm:hidden"
+          />
+        ) : null}
         <div className="mb-3 flex shrink-0 items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id={titleId} className="text-base font-semibold text-slate-100">

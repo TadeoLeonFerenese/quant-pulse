@@ -3,17 +3,22 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   CheckCircle2,
+  ChevronRight,
+  Info,
   Minus,
   MinusCircle,
   Scale,
   ShieldAlert,
   TrendingUp,
 } from 'lucide-react';
+import { useState } from 'react';
 import type { IntegrityStatus } from '@/domain/integrity/types';
 import type { FxQuoteMap, MacroSignalEvaluation, MacroTrafficLight } from '@/domain/macro/types';
 import type { RollingGapZScoreResult, RollingWindowDays } from '@/domain/math/macroArbitrage';
 import { Button } from '@/ui/atoms/Button';
 import { StatusPill, type StatusPillTone } from '@/ui/atoms/StatusPill';
+import { DetailStatList, type DetailStatTone } from '@/ui/molecules/DetailStatList';
+import { ModalDialog } from '@/ui/molecules/ModalDialog';
 import { QuoteChip } from '@/ui/molecules/QuoteChip';
 import { SourceAttributionFooter } from '@/ui/molecules/SourceAttributionFooter';
 
@@ -25,6 +30,15 @@ export interface MacroTrafficLightCardProps {
   readonly sourceStatus?: IntegrityStatus;
   readonly sourceCapturedAtMs?: number | null;
   readonly onChangeWindowDays: (days: RollingWindowDays) => void;
+}
+
+type GapPairKey = 'blue' | 'cripto';
+
+interface GapVerdictPresentation {
+  readonly shortLabel: string;
+  readonly toneClass: string;
+  readonly pillTone: StatusPillTone;
+  readonly explanation: string;
 }
 
 const LIGHT_META: Readonly<
@@ -82,11 +96,60 @@ function formatSignedPct(value: number | null): string {
   return `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
 }
 
+function formatUnsignedPct(value: number): string {
+  return Number.isFinite(value) ? `${(value * 100).toFixed(2)}%` : '--';
+}
+
 function formatZScore(zScore: number): string {
   if (!Number.isFinite(zScore)) {
     return zScore > 0 ? '+∞σ' : '-∞σ';
   }
   return `${zScore >= 0 ? '+' : ''}${zScore.toFixed(2)}σ`;
+}
+
+function describeGapVerdict(
+  assetName: string,
+  zScore: number,
+  signal: 'NORMAL' | 'PREMIUM_ANOMALY' | 'DISCOUNT_ANOMALY',
+): GapVerdictPresentation {
+  if (signal === 'PREMIUM_ANOMALY') {
+    return {
+      shortLabel: `${assetName} caro vs. promedio`,
+      toneClass: 'text-emerald-300',
+      pillTone: 'success',
+      explanation: `Hoy el ${assetName} está mucho más arriba del MEP de lo habitual (más de 2 desvíos estándar). Estadísticamente la brecha suele aflojar y volver hacia su promedio.`,
+    };
+  }
+  if (signal === 'DISCOUNT_ANOMALY') {
+    return {
+      shortLabel: `${assetName} barato vs. promedio`,
+      toneClass: 'text-emerald-300',
+      pillTone: 'success',
+      explanation: `Hoy el ${assetName} está inusualmente barato frente al MEP (más de 2 desvíos estándar abajo). Estadísticamente tiende a recuperarse hacia la media.`,
+    };
+  }
+  if (zScore > 1) {
+    return {
+      shortLabel: 'Algo arriba del promedio',
+      toneClass: 'text-amber-300',
+      pillTone: 'warning',
+      explanation: `La brecha está un poco más alta que su promedio reciente, pero todavía dentro de un comportamiento normal (menos de 2 desvíos estándar).`,
+    };
+  }
+  if (zScore < -1) {
+    return {
+      shortLabel: 'Algo abajo del promedio',
+      toneClass: 'text-sky-300',
+      pillTone: 'info',
+      explanation: `La brecha está un poco más baja que su promedio reciente, aunque sigue dentro de lo esperable (menos de 2 desvíos estándar).`,
+    };
+  }
+  return {
+    shortLabel: 'En rango normal',
+    toneClass: 'text-slate-300',
+    pillTone: 'neutral',
+    explanation: `La diferencia de hoy entre ${assetName} y MEP está pegada al promedio del período: no hay ninguna anomalía estadística.`,
+  };
 }
 
 function renderSpreadTile(label: string, value: number | null) {
@@ -118,7 +181,12 @@ function renderSpreadTile(label: string, value: number | null) {
   );
 }
 
-function renderZScoreBlock(label: string, zResult: RollingGapZScoreResult) {
+function renderThermometerBlock(
+  label: string,
+  assetName: string,
+  zResult: RollingGapZScoreResult,
+  onInspect: () => void,
+) {
   if (zResult.status === 'INSUFFICIENT_HISTORY') {
     const progressPct = Math.min(
       100,
@@ -129,9 +197,9 @@ function renderZScoreBlock(label: string, zResult: RollingGapZScoreResult) {
     );
 
     return (
-      <div className="space-y-1.5 rounded-xl border border-slate-800/80 bg-slate-950/70 px-3 py-2 text-xs">
+      <div className="space-y-1.5 rounded-xl border border-slate-800/80 bg-slate-950/70 px-3 py-2.5 text-xs">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-slate-300">{label}</span>
+          <span className="font-medium text-slate-200">{label}</span>
           <span className="font-mono text-[11px] text-slate-400 tabular-nums">
             {zResult.availableSamples}/{zResult.requiredSamples} muestras
           </span>
@@ -142,6 +210,9 @@ function renderZScoreBlock(label: string, zResult: RollingGapZScoreResult) {
             style={{ width: `${String(progressPct)}%` }}
           />
         </div>
+        <p className="text-[11px] text-slate-500">
+          Juntando histórico diario para comparar contra el promedio.
+        </p>
       </div>
     );
   }
@@ -156,6 +227,7 @@ function renderZScoreBlock(label: string, zResult: RollingGapZScoreResult) {
   }
 
   const isAnomaly = zResult.signal !== 'NORMAL';
+  const verdict = describeGapVerdict(assetName, zResult.zScore, zResult.signal);
   const probPct = `${(zResult.reversionProbability * 100).toFixed(1)}%`;
   const clampedZ = Number.isFinite(zResult.zScore)
     ? Math.max(-3, Math.min(3, zResult.zScore))
@@ -165,38 +237,56 @@ function renderZScoreBlock(label: string, zResult: RollingGapZScoreResult) {
   const markerLeftPct = ((clampedZ + 3) / 6) * 100;
 
   return (
-    <div
-      className={`flex flex-col gap-2 rounded-xl border px-3 py-2.5 text-xs ${
+    <button
+      type="button"
+      aria-label={`Ver detalle de ${label}`}
+      onClick={onInspect}
+      className={`flex w-full flex-col gap-2 rounded-xl border px-3 py-2.5 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
         isAnomaly
-          ? 'border-emerald-700/60 bg-emerald-950/25'
-          : 'border-slate-800/80 bg-slate-950/70'
+          ? 'border-emerald-700/60 bg-emerald-950/25 hover:border-emerald-500/60'
+          : 'border-slate-800/80 bg-slate-950/70 hover:border-slate-700'
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="font-medium text-slate-200">{label}</span>
-        <span
-          className={`font-mono font-semibold tabular-nums ${
-            isAnomaly ? 'text-emerald-300' : 'text-slate-100'
-          }`}
-        >
-          Z = {formatZScore(zResult.zScore)}
-        </span>
+        <div className="min-w-0">
+          <span className="block font-medium text-slate-200">{label}</span>
+          <span className={`block text-[11px] font-medium ${verdict.toneClass}`}>
+            {verdict.shortLabel}
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span
+            className={`font-mono text-[11px] font-semibold tabular-nums ${
+              isAnomaly ? 'text-emerald-300' : 'text-slate-400'
+            }`}
+          >
+            Z = {formatZScore(zResult.zScore)}
+          </span>
+          <ChevronRight className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+        </div>
       </div>
 
-      <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
-        <div className="absolute inset-y-0 left-0 w-1/6 bg-emerald-500/20" />
-        <div className="absolute inset-y-0 right-0 w-1/6 bg-emerald-500/20" />
-        <div className="absolute inset-y-0 left-1/2 w-px bg-slate-600" />
-        <div
-          className={`absolute top-1/2 h-2.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
-            isAnomaly ? 'bg-emerald-400' : 'bg-sky-400'
-          }`}
-          style={{ left: `${markerLeftPct.toFixed(1)}%` }}
-        />
+      <div className="space-y-1">
+        <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+          <div className="absolute inset-y-0 left-0 w-1/6 bg-emerald-500/25" />
+          <div className="absolute inset-y-0 right-0 w-1/6 bg-emerald-500/25" />
+          <div className="absolute inset-y-0 left-1/2 w-px bg-slate-600" />
+          <div
+            className={`absolute top-1/2 h-2.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+              isAnomaly ? 'bg-emerald-400' : 'bg-sky-400'
+            }`}
+            style={{ left: `${markerLeftPct.toFixed(1)}%` }}
+          />
+        </div>
+        <div className="flex items-center justify-between text-[10px] text-slate-500">
+          <span>Barato</span>
+          <span>Normal</span>
+          <span>Caro</span>
+        </div>
       </div>
 
       {isAnomaly ? (
-        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-emerald-300">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-emerald-800/40 pt-1.5 text-[11px] text-emerald-300">
           <span className="inline-flex items-center gap-1 font-medium">
             <TrendingUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Anomalía de convergencia (|Z| &gt; 2.0)</span>
@@ -204,7 +294,7 @@ function renderZScoreBlock(label: string, zResult: RollingGapZScoreResult) {
           <span className="font-mono tabular-nums">Prob. reversión {probPct}</span>
         </div>
       ) : null}
-    </div>
+    </button>
   );
 }
 
@@ -217,6 +307,8 @@ export function MacroTrafficLightCard({
   sourceCapturedAtMs = null,
   onChangeWindowDays,
 }: MacroTrafficLightCardProps) {
+  const [selectedPair, setSelectedPair] = useState<GapPairKey | null>(null);
+
   const showNeutralLoading = isLoading && quotes === null;
   const light: MacroTrafficLight = showNeutralLoading
     ? 'NEUTRAL'
@@ -226,6 +318,37 @@ export function MacroTrafficLightCard({
   const headline = showNeutralLoading
     ? 'Sincronizando cotizaciones verificadas...'
     : (evaluation?.headline ?? 'Esperando cotizaciones verificadas');
+
+  const activeDetail =
+    selectedPair === null || evaluation === null
+      ? null
+      : selectedPair === 'blue'
+        ? {
+            title: 'Brecha Blue/MEP',
+            assetName: 'Blue',
+            spreadPct: evaluation.mepVsBlueSpreadPct,
+            zResult: evaluation.blueZScore,
+          }
+        : {
+            title: 'Brecha Cripto/MEP',
+            assetName: 'Cripto',
+            spreadPct: evaluation.mepVsCriptoSpreadPct,
+            zResult: evaluation.criptoZScore,
+          };
+
+  const detailVerdict =
+    activeDetail !== null && activeDetail.zResult.status === 'READY'
+      ? describeGapVerdict(
+          activeDetail.assetName,
+          activeDetail.zResult.zScore,
+          activeDetail.zResult.signal,
+        )
+      : null;
+
+  const zTone: DetailStatTone =
+    activeDetail?.zResult.status === 'READY' && activeDetail.zResult.signal !== 'NORMAL'
+      ? 'positive'
+      : 'default';
 
   return (
     <section
@@ -276,9 +399,16 @@ export function MacroTrafficLightCard({
             {renderSpreadTile('Cripto / MEP', evaluation.mepVsCriptoSpreadPct)}
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-0.5">
-            <span className="text-xs font-medium text-slate-300">Z-Score de brechas</span>
-            <div className="flex items-center gap-1.5">
+          <div className="flex items-start justify-between gap-2 pt-0.5">
+            <div className="min-w-0">
+              <span className="block text-xs font-semibold text-slate-200">
+                Termómetro de brecha
+              </span>
+              <span className="block text-[11px] text-slate-400">
+                ¿Hoy está barata o cara vs. los últimos {windowDays} días?
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
               <Button
                 variant={windowDays === 30 ? 'primary' : 'secondary'}
                 size="sm"
@@ -303,18 +433,81 @@ export function MacroTrafficLightCard({
           </div>
 
           <div className="space-y-2">
-            {renderZScoreBlock('Brecha Blue/MEP', evaluation.blueZScore)}
-            {renderZScoreBlock('Brecha Cripto/MEP', evaluation.criptoZScore)}
+            {renderThermometerBlock('Brecha Blue/MEP', 'Blue', evaluation.blueZScore, () => {
+              setSelectedPair('blue');
+            })}
+            {renderThermometerBlock('Brecha Cripto/MEP', 'Cripto', evaluation.criptoZScore, () => {
+              setSelectedPair('cripto');
+            })}
           </div>
         </div>
       ) : null}
 
       <SourceAttributionFooter
-        sources={[{ name: 'DolarApi', url: 'https://dolarapi.com' }]}
+        sources={[
+          { name: 'DolarApi', url: 'https://dolarapi.com' },
+          { name: 'ArgentinaDatos', url: 'https://argentinadatos.com' },
+        ]}
         status={sourceStatus ?? (quotes !== null ? 'FRESH' : 'OFFLINE_EMPTY')}
         capturedAtMs={sourceCapturedAtMs}
         isSyncing={isLoading}
       />
+
+      <ModalDialog
+        isOpen={activeDetail !== null && activeDetail.zResult.status === 'READY'}
+        title={activeDetail?.title ?? ''}
+        description={`Comparación estadística contra los últimos ${String(windowDays)} días`}
+        placement="sheet"
+        onClose={() => {
+          setSelectedPair(null);
+        }}
+      >
+        {activeDetail !== null &&
+        activeDetail.zResult.status === 'READY' &&
+        detailVerdict !== null ? (
+          <div className="space-y-4">
+            <div className="space-y-2 rounded-xl border border-slate-800/90 bg-slate-950/70 p-3">
+              <StatusPill tone={detailVerdict.pillTone}>{detailVerdict.shortLabel}</StatusPill>
+              <p className="text-xs leading-relaxed text-slate-300">{detailVerdict.explanation}</p>
+            </div>
+
+            <DetailStatList
+              title="Lectura estadística (Z-Score)"
+              stats={[
+                { label: 'Brecha hoy', value: formatSignedPct(activeDetail.spreadPct) },
+                {
+                  label: `Promedio ${String(activeDetail.zResult.windowDays)}d`,
+                  value: formatSignedPct(activeDetail.zResult.mean),
+                },
+                {
+                  label: 'Variación típica (1σ)',
+                  hint: 'Cuánto suele moverse un día normal',
+                  value: formatUnsignedPct(activeDetail.zResult.stdDev),
+                },
+                {
+                  label: 'Distancia (Z-Score)',
+                  hint: 'Más de ±2σ marca un desvío inusual',
+                  value: formatZScore(activeDetail.zResult.zScore),
+                  tone: zTone,
+                },
+                {
+                  label: 'Prob. de volver al promedio',
+                  value: `${(activeDetail.zResult.reversionProbability * 100).toFixed(1)}%`,
+                  tone: zTone,
+                },
+              ]}
+            />
+
+            <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                El Z-Score mide cuántos desvíos estándar se alejó la brecha de hoy respecto a su
+                promedio histórico. No garantiza el movimiento futuro.
+              </span>
+            </p>
+          </div>
+        ) : null}
+      </ModalDialog>
     </section>
   );
 }

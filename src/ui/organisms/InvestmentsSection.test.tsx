@@ -80,6 +80,43 @@ describe('InvestmentsSection', () => {
     expect(onOpenModal).toHaveBeenCalledTimes(1);
   });
 
+  it('opens a detail sheet when tapping an asset and closes it with Escape', async () => {
+    const user = userEvent.setup();
+    const onToggleFavorite = vi.fn();
+
+    const evaluation = evaluateInvestmentsSignal({
+      snapshot: sampleSnapshot,
+      watchlist: ['NVDA', 'SONY', 'AL30'],
+      expectedMonthlyDevalPct: 2,
+      canRecommend: true,
+    });
+
+    render(
+      <InvestmentsSection
+        evaluation={evaluation}
+        watchlist={['NVDA', 'SONY', 'AL30']}
+        expectedMonthlyDevalPct={2}
+        onChangeExpectedMonthlyDevalPct={vi.fn()}
+        onToggleFavorite={onToggleFavorite}
+        onOpenManageModal={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Ver detalle de NVDA' }));
+
+    expect(screen.getByRole('dialog', { name: 'NVDA' })).toBeInTheDocument();
+    expect(screen.getByText('Puntas de mercado')).toBeInTheDocument();
+    expect(screen.getByText('$ 18.480,00')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Quitar de favoritas/i }));
+    expect(onToggleFavorite).toHaveBeenCalledWith('NVDA');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('shows neutral syncing state during initial bootstrap and fail-closed BLOCKED when degraded', () => {
     const blockedEval = evaluateInvestmentsSignal({
       snapshot: null,

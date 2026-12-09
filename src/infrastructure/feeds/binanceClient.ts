@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { BinanceKlineInterval, OhlcCandle } from '@/domain/charts/types';
 import {
   normalizeCryptoSymbol,
   toBinanceUsdtPair,
@@ -35,24 +36,75 @@ const openInterestSchema = z.object({
   time: z.number().int().positive(),
 });
 
-const klinesSchema = z
-  .array(
-    z.tuple([
-      z.number(),
-      z.string(),
-      z.string(),
-      z.string(),
-      positiveNumberString,
-      z.string(),
-      z.number(),
-      z.string(),
-      z.number(),
-      z.string(),
-      z.string(),
-      z.string(),
-    ]),
-  )
-  .transform((rows) => rows.map((row) => row[4]));
+const nonNegativeNumberString = finiteNumberString.refine((n) => n >= 0, {
+  error: 'Expected non-negative number',
+});
+
+function formatBinanceTimestampLabel(timestampMs: number, intraday: boolean): string {
+  const dt = new Date(timestampMs);
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  if (!intraday) {
+    return `${dd}/${mm}`;
+  }
+  const hh = String(dt.getUTCHours()).padStart(2, '0');
+  const min = String(dt.getUTCMinutes()).padStart(2, '0');
+  return `${dd}/${mm} ${hh}:${min}`;
+}
+
+function createKlinesCandlesSchema(intraday: boolean) {
+  return z
+    .array(
+      z.tuple([
+        z.number().int().nonnegative(),
+        positiveNumberString,
+        positiveNumberString,
+        positiveNumberString,
+        positiveNumberString,
+        nonNegativeNumberString,
+        z.number(),
+        z.string(),
+        z.number(),
+        z.string(),
+        z.string(),
+        z.string(),
+      ]),
+    )
+    .transform((rows): readonly OhlcCandle[] =>
+      rows.map((row) => ({
+        timestampMs: row[0],
+        dateLabel: formatBinanceTimestampLabel(row[0], intraday),
+        open: row[1],
+        high: row[2],
+        low: row[3],
+        close: row[4],
+        volume: row[5],
+      })),
+    );
+}
+
+const dailyKlinesSchema = createKlinesCandlesSchema(false);
+const intradayKlinesSchema = createKlinesCandlesSchema(true);
+
+const DEFAULT_KLINE_LIMIT = 48;
+
+export async function fetchBinanceKlines(
+  rawSymbol: string,
+  interval: BinanceKlineInterval,
+  fetcher: HttpFetcherPort,
+  options: { readonly limit?: number; readonly timeoutMs?: number } = {},
+): Promise<FetchResult<readonly OhlcCandle[]>> {
+  const symbol = normalizeCryptoSymbol(rawSymbol);
+  const pair = toBinanceUsdtPair(symbol);
+  const limit = Math.max(10, Math.min(120, Math.round(options.limit ?? DEFAULT_KLINE_LIMIT)));
+  const intraday = interval === '1h' || interval === '4h';
+
+  return fetcher.fetchJson(
+    `${BINANCE_SPOT_BASE}/klines?symbol=${pair}&interval=${interval}&limit=${String(limit)}`,
+    intraday ? intradayKlinesSchema : dailyKlinesSchema,
+    options.timeoutMs,
+  );
+}
 
 export async function fetchBinanceCryptoSnapshot(
   rawSymbol: string,
@@ -75,7 +127,7 @@ export async function fetchBinanceCryptoSnapshot(
     ),
     fetcher.fetchJson(
       `${BINANCE_SPOT_BASE}/klines?symbol=${pair}&interval=1d&limit=31`,
-      klinesSchema,
+      dailyKlinesSchema,
       options.timeoutMs,
     ),
   ]);
@@ -87,14 +139,17 @@ export async function fetchBinanceCryptoSnapshot(
     return klinesRes;
   }
 
+  const dailyCandles = klinesRes.data;
+  const dailyCloses = dailyCandles.map((candle) => candle.close);
+
   // Spot-only fallback when Binance Futures (fapi) rejects a valid Spot pair with HTTP 400/404
   if (!premiumRes.ok || !oiRes.ok) {
     const futuresHttpUnsupported =
       (!premiumRes.ok && premiumRes.code === 'HTTP_ERROR') ||
       (!oiRes.ok && oiRes.code === 'HTTP_ERROR');
 
-    if (futuresHttpUnsupported && klinesRes.data.length > 0) {
-      const latestSpotClose = klinesRes.data[klinesRes.data.length - 1];
+    if (futuresHttpUnsupported && dailyCloses.length > 0) {
+      const latestSpotClose = dailyCloses[dailyCloses.length - 1];
       if (
         latestSpotClose !== undefined &&
         Number.isFinite(latestSpotClose) &&
@@ -109,7 +164,8 @@ export async function fetchBinanceCryptoSnapshot(
             fundingRate: 0,
             openInterest: 0,
             openInterestChangePct: 0,
-            dailyCloses: klinesRes.data,
+            dailyCloses,
+            dailyCandles,
             capturedAtMs: Date.now(),
           },
         };
@@ -139,7 +195,8 @@ export async function fetchBinanceCryptoSnapshot(
       fundingRate: premiumRes.data.lastFundingRate,
       openInterest: oiRes.data.openInterest,
       openInterestChangePct,
-      dailyCloses: klinesRes.data,
+      dailyCloses,
+      dailyCandles,
       capturedAtMs: Math.max(premiumRes.data.time, oiRes.data.time),
     },
   };

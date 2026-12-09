@@ -29,6 +29,26 @@ describe('ModalDialog', () => {
     expect(container.innerHTML).not.toContain('backdrop-blur-xl');
   });
 
+  it('supports a mobile bottom-sheet placement that centers again from sm breakpoint', () => {
+    const { container } = render(
+      <ModalDialog isOpen title="BTC · Bitcoin" placement="sheet" onClose={vi.fn()}>
+        <p>Detalle</p>
+      </ModalDialog>,
+    );
+
+    const backdrop = screen.getByTestId('modal-backdrop');
+    expect(backdrop.className).toContain('items-end');
+    expect(backdrop.className).toContain('sm:items-center');
+
+    const dialog = screen.getByRole('dialog', { name: 'BTC · Bitcoin' });
+    expect(dialog).toHaveAttribute('data-placement', 'sheet');
+    expect(dialog.className).toContain('rounded-t-2xl');
+    expect(dialog.className).toContain('w-full');
+    expect(dialog.className).toContain('max-w-md');
+    expect(container.querySelector('[data-sheet-handle]')).toBeInTheDocument();
+    expect(container.innerHTML).not.toContain('w-screen');
+  });
+
   it('closes on outside mousedown and Escape key while preserving inside mousedown', () => {
     const onClose = vi.fn();
 

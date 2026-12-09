@@ -211,30 +211,35 @@ describe('DashboardContainer', () => {
     expect(container.innerHTML).not.toContain('min-h-[');
     expect(container.textContent).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
 
-    // Single-row 5-tab navigation (Dólares active by default)
+    // Single-row 4-tab navigation (Dólares active by default) + floating Simular pill visible ONLY on Dólares
     expect(screen.getByRole('tab', { name: 'Dólares' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: 'Abrir simulador' })).toBeInTheDocument();
 
-    // Switch to Inversiones tab -> Plazo Fijo, NVDA, SONY, AL30
+    // Switch to Inversiones tab -> Plazo Fijo, NVDA, SONY, AL30 (no Simular pill)
     await user.click(screen.getByRole('tab', { name: 'Inversiones' }));
     expect(screen.getByRole('tab', { name: 'Inversiones' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
+    expect(screen.queryByRole('button', { name: 'Abrir simulador' })).not.toBeInTheDocument();
     expect(screen.getByText('Banco VOII')).toBeInTheDocument();
     expect(screen.getByText('NVDA')).toBeInTheDocument();
     expect(screen.getByText('SONY')).toBeInTheDocument();
 
-    // Switch to Cripto tab
+    // Switch to Cripto tab (no Simular pill)
     await user.click(screen.getByRole('tab', { name: 'Cripto' }));
     expect(screen.getByRole('tab', { name: 'Cripto' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: 'Abrir simulador' })).not.toBeInTheDocument();
     expect(screen.getByText('Semáforo Cripto')).toBeInTheDocument();
 
-    // Switch to PIX tab
+    // Switch to PIX tab (no Simular pill)
     await user.click(screen.getByRole('tab', { name: 'PIX' }));
     expect(screen.getByRole('tab', { name: 'PIX' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: 'Abrir simulador' })).not.toBeInTheDocument();
     expect(screen.getByText('Más barato hoy: Fiwind')).toBeInTheDocument();
 
-    // Open Simulador modal from header, edit devaluation to 10%, close and reopen -> state preserved
+    // Return to Dólares -> Open Simulador modal, edit devaluation to 10%, close and reopen -> state preserved
+    await user.click(screen.getByRole('tab', { name: 'Dólares' }));
     await user.click(screen.getByRole('button', { name: 'Abrir simulador' }));
     expect(screen.getByRole('dialog', { name: 'Simulador ¿Tasa o Dólar?' })).toBeInTheDocument();
     expect(screen.getByText('Conviene Tasa')).toBeInTheDocument();

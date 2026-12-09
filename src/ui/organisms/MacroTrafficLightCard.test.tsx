@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { FxQuoteMap, MacroSignalEvaluation } from '@/domain/macro/types';
@@ -59,8 +59,35 @@ describe('MacroTrafficLightCard', () => {
 
     expect(screen.getByText(/\+5\.00%/)).toBeInTheDocument();
     expect(screen.getByText(/\+3\.00%/)).toBeInTheDocument();
+    expect(screen.getByText('Termómetro de brecha')).toBeInTheDocument();
+    expect(screen.getByText(/caro vs\. promedio/i)).toBeInTheDocument();
     expect(screen.getByText(/Z = \+2\.35σ/)).toBeInTheDocument();
     expect(screen.getByText(/98\.1%/)).toBeInTheDocument();
+  });
+
+  it('opens an accessible detail sheet explaining the gap thermometer and statistical metrics on tap', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MacroTrafficLightCard
+        quotes={sampleQuotes}
+        evaluation={opportunityEval}
+        windowDays={30}
+        onChangeWindowDays={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Ver detalle de Brecha Blue\/MEP/i }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Brecha Blue/MEP' });
+    expect(dialog).toHaveAttribute('data-placement', 'sheet');
+    expect(within(dialog).getByText('Promedio 30d')).toBeInTheDocument();
+    expect(within(dialog).getByText('+3.00%')).toBeInTheDocument();
+    expect(within(dialog).getByText('0.85%')).toBeInTheDocument();
+    expect(within(dialog).getAllByText(/desvíos estándar/i).length).toBeGreaterThan(0);
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('toggles rolling window between 30d and 90d and shows INSUFFICIENT_HISTORY progress without NaN', async () => {

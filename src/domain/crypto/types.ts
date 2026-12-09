@@ -1,3 +1,4 @@
+import type { OhlcCandle } from '@/domain/charts/types';
 import type {
   FundingCascadeResult,
   MarketRegimeResult,
@@ -12,7 +13,16 @@ export const DEFAULT_CRYPTO_WATCHLIST: readonly string[] = [
   'BNB',
   'XRP',
   'LINK',
+  'DOGE',
+  'SUI',
+  'DOT',
+  'TON',
+  'LTC',
+  'UNI',
+  'AAVE',
 ];
+
+export const DEFAULT_CRYPTO_FAVORITES: readonly string[] = ['BTC', 'ETH', 'ADA', 'SOL'];
 
 export function normalizeCryptoSymbol(symbol: string): string {
   return symbol.trim().toUpperCase();
@@ -30,6 +40,7 @@ export interface CryptoMarketSnapshot {
   readonly openInterest: number;
   readonly openInterestChangePct: number;
   readonly dailyCloses: readonly number[];
+  readonly dailyCandles?: readonly OhlcCandle[];
   readonly capturedAtMs: number;
 }
 

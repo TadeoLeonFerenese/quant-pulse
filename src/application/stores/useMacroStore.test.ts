@@ -37,4 +37,19 @@ describe('useMacroStore', () => {
     expect(blocked?.trafficLight).toBe('BLOCKED');
     expect(blocked?.canRecommendArbitrage).toBe(false);
   });
+
+  it('hydrates daily gap history once and updates latest point without intraday duplication', () => {
+    const store = useMacroStore.getState();
+    const thirtyDays = Array.from({ length: 30 }, (_, idx) => 0.02 + (idx % 3) * 0.005);
+
+    store.setGapHistory(thirtyDays, thirtyDays);
+    expect(useMacroStore.getState().hasHydratedHistory).toBe(true);
+    expect(useMacroStore.getState().blueGapHistory).toHaveLength(30);
+
+    // Updating live gap replaces today's tail sample instead of pushing minute-by-minute duplicates
+    store.syncLiveGapSample(0.08, 0.06);
+    expect(useMacroStore.getState().blueGapHistory).toHaveLength(30);
+    expect(useMacroStore.getState().blueGapHistory[29]).toBe(0.08);
+    expect(useMacroStore.getState().criptoGapHistory[29]).toBe(0.06);
+  });
 });

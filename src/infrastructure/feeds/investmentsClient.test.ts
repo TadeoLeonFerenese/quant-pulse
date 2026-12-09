@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSafeFetcher } from '@/infrastructure/http/safeFetch';
 import {
   ARGENTINADATOS_PLAZO_FIJO_URL,
+  buildData912HistoricalUrl,
   DATA912_BONDS_URL,
   DATA912_CEDEARS_URL,
   DATA912_NOTES_URL,
   DATA912_STOCKS_URL,
+  fetchInvestmentHistory,
   fetchInvestmentsSnapshot,
 } from './investmentsClient';
 
@@ -143,6 +145,70 @@ describe('fetchInvestmentsSnapshot', () => {
     expect(failResult.ok).toBe(false);
     if (!failResult.ok) {
       expect(failResult.code).toBe('NETWORK_ERROR');
+    }
+  });
+
+  it('maps CEDEAR, ACCION, BONO to strict HTTPS Data912 historical endpoints and returns null for LECAP', () => {
+    expect(buildData912HistoricalUrl('CEDEAR', 'nvda')).toBe(
+      'https://data912.com/historical/cedears/NVDA',
+    );
+    expect(buildData912HistoricalUrl('ACCION', 'ypfd')).toBe(
+      'https://data912.com/historical/stocks/YPFD',
+    );
+    expect(buildData912HistoricalUrl('BONO', 'al30')).toBe(
+      'https://data912.com/historical/bonds/AL30',
+    );
+    expect(buildData912HistoricalUrl('LECAP', 'S31E5')).toBeNull();
+  });
+
+  it('fetches and parses Data912 historical OHLCV candles sorted ascending, filtering malformed rows', async () => {
+    const fetchSpy = vi.fn<typeof fetch>((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      expect(url).toBe('https://data912.com/historical/cedears/NVDA');
+      return Promise.resolve(
+        new Response(
+          JSON.stringify([
+            { date: '2026-12-08', o: 18400, h: 18700, l: 18300, c: 18500, v: 95000 },
+            { date: '2026-12-05', o: 18000, h: 18450, l: 17900, c: 18350, v: 82000 },
+            { date: '2026-12-04', o: 0, h: 0, l: 0, c: 0, v: 0 },
+            { date: 'invalid-date', o: 100, h: 110, l: 90, c: 105, v: 10 },
+          ]),
+          { status: 200 },
+        ),
+      );
+    });
+
+    const result = await fetchInvestmentHistory('CEDEAR', 'nvda', createSafeFetcher(fetchSpy));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.data).toHaveLength(2);
+    expect(result.data[0]).toMatchObject({
+      dateLabel: '05/12',
+      open: 18000,
+      high: 18450,
+      low: 17900,
+      close: 18350,
+      volume: 82000,
+    });
+    expect(result.data[1]).toMatchObject({
+      dateLabel: '08/12',
+      open: 18400,
+      high: 18700,
+      low: 18300,
+      close: 18500,
+      volume: 95000,
+    });
+  });
+
+  it('returns INVALID_PAYLOAD without calling fetch when kind has no historical endpoint (LECAP)', async () => {
+    const fetchSpy = vi.fn<typeof fetch>();
+    const result = await fetchInvestmentHistory('LECAP', 'S31E5', createSafeFetcher(fetchSpy));
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe('INVALID_PAYLOAD');
     }
   });
 });

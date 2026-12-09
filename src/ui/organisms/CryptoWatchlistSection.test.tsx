@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { CryptoMarketSnapshot, CryptoRiskEvaluation } from '@/domain/crypto/types';
 import { CryptoWatchlistSection, type CryptoWatchlistItem } from './CryptoWatchlistSection';
 
@@ -54,90 +54,70 @@ const makeItem = (
   return { symbol, snapshot, evaluation };
 };
 
-const defaultSevenItems = ['BTC', 'ETH', 'ADA', 'SOL', 'BNB', 'XRP', 'LINK'].map((sym) =>
-  makeItem(sym),
-);
-
-function stubMatchMedia(isDesktop: boolean) {
-  Object.defineProperty(window, 'matchMedia', {
-    writable: true,
-    configurable: true,
-    value: vi.fn().mockImplementation((query: string) => ({
-      matches: isDesktop,
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    })),
-  });
-}
+const fourteenItems = [
+  'BTC',
+  'ETH',
+  'ADA',
+  'SOL',
+  'BNB',
+  'XRP',
+  'LINK',
+  'DOGE',
+  'SUI',
+  'DOT',
+  'TON',
+  'LTC',
+  'UNI',
+  'AAVE',
+].map((sym) => makeItem(sym));
 
 describe('CryptoWatchlistSection', () => {
-  const originalDescriptor = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-
-  afterEach(() => {
-    if (originalDescriptor !== undefined) {
-      Object.defineProperty(window, 'matchMedia', originalDescriptor);
-    } else {
-      Reflect.deleteProperty(window, 'matchMedia');
-    }
-  });
-
-  it('shows max 3 assets on mobile (BTC, ETH, ADA) with Ver más / Ver menos toggle and h-fit layout', async () => {
-    stubMatchMedia(false);
+  it('shows a long scrollable list (12 initial items) with Ver más (remaining) pagination and h-fit layout', async () => {
     const user = userEvent.setup();
 
     const { container } = render(
-      <CryptoWatchlistSection items={defaultSevenItems} onOpenManageModal={vi.fn()} />,
+      <CryptoWatchlistSection items={fourteenItems} onOpenManageModal={vi.fn()} />,
     );
 
     expect(container.querySelector('section')?.className).toContain('h-fit');
     expect(container.querySelector('section')?.className).not.toContain('min-h-[');
 
     const rowsInitial = container.querySelectorAll('[data-symbol]');
-    expect(rowsInitial).toHaveLength(3);
-    expect(Array.from(rowsInitial).map((el) => el.getAttribute('data-symbol'))).toEqual([
-      'BTC',
-      'ETH',
-      'ADA',
-    ]);
+    expect(rowsInitial).toHaveLength(12);
 
-    const toggle = screen.getByRole('button', { name: 'Ver más' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-
-    await user.click(toggle);
-    expect(container.querySelectorAll('[data-symbol]')).toHaveLength(7);
-    expect(screen.getByRole('button', { name: 'Ver menos' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Ver menos' }));
-    expect(container.querySelectorAll('[data-symbol]')).toHaveLength(3);
+    const moreBtn = screen.getByRole('button', { name: /Ver más \(2\)/i });
+    await user.click(moreBtn);
+    expect(container.querySelectorAll('[data-symbol]')).toHaveLength(14);
   });
 
-  it('shows up to 10 assets immediately on desktop and paginates only above 10', async () => {
-    stubMatchMedia(true);
+  it('supports filtering by Favoritas and toggling a crypto favorite with 1 tap', async () => {
     const user = userEvent.setup();
+    const onToggleFavorite = vi.fn();
 
-    const { container, rerender } = render(
-      <CryptoWatchlistSection items={defaultSevenItems} onOpenManageModal={vi.fn()} />,
+    const { container } = render(
+      <CryptoWatchlistSection
+        items={fourteenItems.slice(0, 6)}
+        favorites={['BTC', 'ADA']}
+        onToggleFavorite={onToggleFavorite}
+        onOpenManageModal={vi.fn()}
+      />,
     );
-    expect(container.querySelectorAll('[data-symbol]')).toHaveLength(7);
-    expect(screen.queryByRole('button', { name: 'Ver más' })).not.toBeInTheDocument();
 
-    const twelveItems = [
-      ...defaultSevenItems,
-      ...['AVAX', 'DOT', 'ATOM', 'NEAR', 'ARB'].map((sym) => makeItem(sym)),
-    ];
-    rerender(<CryptoWatchlistSection items={twelveItems} onOpenManageModal={vi.fn()} />);
+    // Default tab is Todas (6)
+    expect(container.querySelectorAll('[data-symbol]')).toHaveLength(6);
 
-    expect(container.querySelectorAll('[data-symbol]')).toHaveLength(10);
-    await user.click(screen.getByRole('button', { name: 'Ver más' }));
-    expect(container.querySelectorAll('[data-symbol]')).toHaveLength(12);
+    // Star ETH in 1 tap
+    await user.click(screen.getByRole('button', { name: 'Guardar ETH en favoritas' }));
+    expect(onToggleFavorite).toHaveBeenCalledWith('ETH');
+
+    // Switch to Favoritas tab -> only BTC & ADA
+    await user.click(screen.getByRole('button', { name: /^Favoritas/i }));
+    const favRows = container.querySelectorAll('[data-symbol]');
+    expect(Array.from(favRows).map((el) => el.getAttribute('data-symbol'))).toEqual(['BTC', 'ADA']);
   });
 
-  it('displays funding/OI cascade squeeze, VaR 95/99, R:R > 2.5:1, and per-asset BLOCKED pills', () => {
-    stubMatchMedia(false);
+  it('keeps the list compact and opens a detail sheet with funding/OI squeeze, VaR and R:R on tap', async () => {
+    const user = userEvent.setup();
 
     render(
       <CryptoWatchlistSection
@@ -146,10 +126,20 @@ describe('CryptoWatchlistSection', () => {
       />,
     );
 
-    expect(screen.getByText('Riesgo Long Squeeze')).toBeInTheDocument();
-    expect(screen.getAllByText('3.20%').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('5.50%').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('3.75:1').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Riesgo Long Squeeze')).not.toBeInTheDocument();
+    expect(screen.queryByText('3.75:1')).not.toBeInTheDocument();
     expect(screen.getByText('Bloqueado')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Ver detalle de ADA' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'ADA · Cardano' });
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByText('Riesgo Long Squeeze')).toBeInTheDocument();
+    expect(screen.getByText('3.20%')).toBeInTheDocument();
+    expect(screen.getByText('5.50%')).toBeInTheDocument();
+    expect(screen.getByText('3.75:1')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

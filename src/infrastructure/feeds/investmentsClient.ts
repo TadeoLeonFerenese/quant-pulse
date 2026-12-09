@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { OhlcCandle } from '@/domain/charts/types';
 import type {
   InvestmentsMarketSnapshot,
   MarketAssetQuote,
@@ -13,6 +14,7 @@ export const DATA912_CEDEARS_URL = 'https://data912.com/live/arg_cedears';
 export const DATA912_STOCKS_URL = 'https://data912.com/live/arg_stocks';
 export const DATA912_BONDS_URL = 'https://data912.com/live/arg_bonds';
 export const DATA912_NOTES_URL = 'https://data912.com/live/arg_notes';
+export const DATA912_HISTORICAL_BASE_URL = 'https://data912.com/historical';
 
 function sanitizeHttpsUrl(raw: string | null | undefined): string | null {
   if (typeof raw !== 'string') {
@@ -171,4 +173,113 @@ export async function fetchInvestmentsSnapshot(
       capturedAtMs: (options.now ?? Date.now)(),
     },
   };
+}
+
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})/;
+
+function parseIsoDayUtc(
+  raw: string,
+): { readonly timestampMs: number; readonly dateLabel: string } | null {
+  const match = ISO_DATE_RE.exec(raw.trim());
+  if (match === null) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  const timestampMs = Date.UTC(year, month - 1, day);
+  if (!Number.isFinite(timestampMs)) {
+    return null;
+  }
+  return {
+    timestampMs,
+    dateLabel: `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}`,
+  };
+}
+
+const rawData912HistoricalRowSchema = z.object({
+  date: z.string(),
+  o: z.number().nullable().optional(),
+  h: z.number().nullable().optional(),
+  l: z.number().nullable().optional(),
+  c: z.number().nullable().optional(),
+  v: z.number().nullable().optional(),
+});
+
+const data912HistoricalSchema = z
+  .array(rawData912HistoricalRowSchema)
+  .transform((rows): readonly OhlcCandle[] => {
+    const candles: OhlcCandle[] = [];
+
+    for (const row of rows) {
+      const parsedDate = parseIsoDayUtc(row.date);
+      const close = row.c;
+      if (
+        parsedDate === null ||
+        typeof close !== 'number' ||
+        !Number.isFinite(close) ||
+        close <= 0
+      ) {
+        continue;
+      }
+
+      const open = typeof row.o === 'number' && Number.isFinite(row.o) && row.o > 0 ? row.o : close;
+      const rawHigh =
+        typeof row.h === 'number' && Number.isFinite(row.h) && row.h > 0 ? row.h : close;
+      const rawLow =
+        typeof row.l === 'number' && Number.isFinite(row.l) && row.l > 0 ? row.l : close;
+      const high = Math.max(rawHigh, open, close);
+      const low = Math.min(rawLow, open, close);
+      const volume =
+        typeof row.v === 'number' && Number.isFinite(row.v) && row.v >= 0 ? row.v : null;
+
+      candles.push({
+        timestampMs: parsedDate.timestampMs,
+        dateLabel: parsedDate.dateLabel,
+        open,
+        high,
+        low,
+        close,
+        volume,
+      });
+    }
+
+    candles.sort((a, b) => a.timestampMs - b.timestampMs);
+    return candles;
+  });
+
+const HISTORICAL_SEGMENT_BY_KIND: Readonly<Record<MarketAssetKind, string | null>> = {
+  CEDEAR: 'cedears',
+  ACCION: 'stocks',
+  BONO: 'bonds',
+  LECAP: null,
+};
+
+export function buildData912HistoricalUrl(kind: MarketAssetKind, rawSymbol: string): string | null {
+  const segment = HISTORICAL_SEGMENT_BY_KIND[kind];
+  const symbol = rawSymbol.trim().toUpperCase();
+  if (segment === null || symbol.length === 0) {
+    return null;
+  }
+  return `${DATA912_HISTORICAL_BASE_URL}/${segment}/${encodeURIComponent(symbol)}`;
+}
+
+export async function fetchInvestmentHistory(
+  kind: MarketAssetKind,
+  rawSymbol: string,
+  fetcher: HttpFetcherPort,
+  options: { readonly timeoutMs?: number } = {},
+): Promise<FetchResult<readonly OhlcCandle[]>> {
+  const url = buildData912HistoricalUrl(kind, rawSymbol);
+  if (url === null) {
+    return {
+      ok: false,
+      code: 'INVALID_PAYLOAD',
+      message: `Data912 no provee histórico para ${kind}`,
+    };
+  }
+  return fetcher.fetchJson(url, data912HistoricalSchema, options.timeoutMs);
 }
