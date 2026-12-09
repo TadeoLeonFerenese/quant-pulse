@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
   TrendingUp,
 } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { IntegrityStatus } from '@/domain/integrity/types';
 import type {
   EvaluatedInvestmentAsset,
@@ -171,9 +171,28 @@ export function InvestmentsSection({
   const handleSelectAsset = useCallback((asset: EvaluatedInvestmentAsset) => {
     setSelectedKey(assetKey(asset));
   }, []);
+  const handlePrefetchAsset = useCallback(
+    (asset: EvaluatedInvestmentAsset) => {
+      if (loadInvestmentHistory !== undefined && asset.quote.kind !== 'LECAP') {
+        void loadInvestmentHistory(asset.quote.kind, asset.quote.symbol);
+      }
+    },
+    [loadInvestmentHistory],
+  );
   const handleCloseDetail = useCallback(() => {
     setSelectedKey(null);
   }, []);
+
+  // Warm the top 4 favorite investment histories in the background so opening them is instant
+  useEffect(() => {
+    if (loadInvestmentHistory === undefined || favoriteAssets.length === 0) {
+      return;
+    }
+    const candidates = favoriteAssets.filter((item) => item.quote.kind !== 'LECAP').slice(0, 4);
+    for (const item of candidates) {
+      void loadInvestmentHistory(item.quote.kind, item.quote.symbol);
+    }
+  }, [favoriteAssets, loadInvestmentHistory]);
 
   const handleSelectCategory = (next: InvestmentCategoryTab) => {
     setCategory(next);
@@ -475,6 +494,7 @@ export function InvestmentsSection({
                   asset={asset}
                   isFavorite={favoriteSet.has(asset.quote.symbol)}
                   onSelect={handleSelectAsset}
+                  onPrefetch={handlePrefetchAsset}
                   {...(onToggleFavorite !== undefined ? { onToggleFavorite } : {})}
                 />
               ))}

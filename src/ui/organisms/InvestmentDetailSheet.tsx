@@ -7,6 +7,7 @@ import type { MarketAssetKind } from '@/domain/math/investments';
 import { Button } from '@/ui/atoms/Button';
 import { ChangePill } from '@/ui/atoms/ChangePill';
 import { StatusPill } from '@/ui/atoms/StatusPill';
+import { getStockMeta, StockIcon } from '@/ui/atoms/StockIcon';
 import { sliceCandlesByPeriod } from '@/ui/formatters/chartGeometry';
 import {
   formatArs,
@@ -93,6 +94,9 @@ export function InvestmentDetailSheet({
 
   const { quote, evaluation } = asset;
   const kindMeta = INVESTMENT_KIND_META[quote.kind];
+  const stockMeta = getStockMeta(quote.symbol, quote.kind);
+  const hasDistinctName = stockMeta.name.toUpperCase() !== quote.symbol.trim().toUpperCase();
+  const title = hasDistinctName ? `${quote.symbol} · ${stockMeta.name}` : quote.symbol;
   const signalMeta = INVESTMENT_SIGNAL_META[evaluation.signal];
   const hasPrice = Number.isFinite(quote.price) && quote.price > 0;
   const spread = evaluation.spreadPct;
@@ -112,25 +116,28 @@ export function InvestmentDetailSheet({
   return (
     <ModalDialog
       isOpen
-      title={quote.symbol}
+      title={title}
       description={`${kindMeta.label} · BYMA`}
       placement="sheet"
       onClose={onClose}
     >
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800/90 bg-slate-950/70 p-3">
-          <div className="min-w-0">
-            {hasPrice ? (
-              <span className="inline-flex items-baseline gap-0.5 font-mono tabular-nums">
-                <span className="text-xs text-slate-500">$</span>
-                <span className="text-2xl font-bold tracking-tight text-slate-100">
-                  {formatArs(quote.price)}
+          <div className="flex min-w-0 items-center gap-3">
+            <StockIcon symbol={quote.symbol} kind={quote.kind} size="md" />
+            <div className="min-w-0">
+              {hasPrice ? (
+                <span className="inline-flex items-baseline gap-0.5 font-mono tabular-nums">
+                  <span className="text-xs text-slate-500">$</span>
+                  <span className="text-2xl font-bold tracking-tight text-slate-100">
+                    {formatArs(quote.price)}
+                  </span>
                 </span>
-              </span>
-            ) : (
-              <span className="text-sm text-slate-400">Sin cotización</span>
-            )}
-            <span className="block text-[11px] text-slate-500">Variación diaria · en pesos</span>
+              ) : (
+                <span className="text-sm text-slate-400">Sin cotización</span>
+              )}
+              <span className="block text-[11px] text-slate-500">Variación diaria · en pesos</span>
+            </div>
           </div>
           <ChangePill pct={quote.pctChange} size="md" />
         </div>

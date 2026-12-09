@@ -25,7 +25,7 @@ describe('InvestmentDetailSheet', () => {
   it('shows full detail: price, change, plain-language guidance, market quotes, spread and asset type explanation', () => {
     render(<InvestmentDetailSheet asset={nvda} onClose={vi.fn()} />);
 
-    const dialog = screen.getByRole('dialog', { name: 'NVDA' });
+    const dialog = screen.getByRole('dialog', { name: 'NVDA · NVIDIA' });
     expect(dialog).toHaveAttribute('data-placement', 'sheet');
 
     expect(screen.getByText('18.500,00')).toBeInTheDocument();

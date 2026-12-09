@@ -28,6 +28,10 @@ import type { IntegrityStatus } from '@/domain/integrity/types';
 import { deriveRollingUpsideTarget } from '@/domain/math/cryptoRisk';
 import type { MarketAssetKind } from '@/domain/math/investments';
 import { IndexedDbSnapshotCache } from '@/infrastructure/cache/indexedDbCache';
+import {
+  investmentHistoryCacheKey,
+  loadChartSeriesCached,
+} from '@/infrastructure/cache/chartHistoryCache';
 import { fetchBinanceKlines } from '@/infrastructure/feeds/binanceClient';
 import { fetchInvestmentHistory } from '@/infrastructure/feeds/investmentsClient';
 import { createCapacitorNativeFetcher } from '@/infrastructure/http/nativeSafeFetch';
@@ -211,7 +215,10 @@ export function DashboardContainer({
   }, []);
 
   const handleLoadInvestmentHistory = useCallback(
-    (kind: MarketAssetKind, symbol: string) => fetchInvestmentHistory(kind, symbol, deps.fetcher),
+    (kind: MarketAssetKind, symbol: string) =>
+      loadChartSeriesCached(investmentHistoryCacheKey(kind, symbol), () =>
+        fetchInvestmentHistory(kind, symbol, deps.fetcher),
+      ),
     [deps.fetcher],
   );
 

@@ -1,6 +1,7 @@
 import { Star } from 'lucide-react';
 import type { EvaluatedInvestmentAsset } from '@/domain/investments/types';
 import { ChangePill } from '@/ui/atoms/ChangePill';
+import { StockIcon } from '@/ui/atoms/StockIcon';
 import {
   formatArs,
   INVESTMENT_KIND_META,
@@ -12,6 +13,7 @@ export interface InvestmentAssetRowProps {
   readonly isFavorite?: boolean;
   /** When provided, the row body becomes a button that opens InvestmentDetailSheet. */
   readonly onSelect?: (asset: EvaluatedInvestmentAsset) => void;
+  readonly onPrefetch?: (asset: EvaluatedInvestmentAsset) => void;
   readonly onToggleFavorite?: (symbol: string) => void;
 }
 
@@ -24,6 +26,7 @@ export function InvestmentAssetRow({
   asset,
   isFavorite = false,
   onSelect,
+  onPrefetch,
   onToggleFavorite,
 }: InvestmentAssetRowProps) {
   const { quote, evaluation } = asset;
@@ -38,12 +41,7 @@ export function InvestmentAssetRow({
 
   const body = (
     <>
-      <span
-        aria-hidden="true"
-        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-bold select-none ${kindMeta.badgeClass}`}
-      >
-        {quote.symbol.slice(0, 1)}
-      </span>
+      <StockIcon symbol={quote.symbol} kind={quote.kind} size="md" />
 
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-1.5">
@@ -84,6 +82,12 @@ export function InvestmentAssetRow({
         <button
           type="button"
           aria-label={`Ver detalle de ${quote.symbol}`}
+          onPointerEnter={() => {
+            onPrefetch?.(asset);
+          }}
+          onTouchStart={() => {
+            onPrefetch?.(asset);
+          }}
           onClick={() => {
             onSelect(asset);
           }}

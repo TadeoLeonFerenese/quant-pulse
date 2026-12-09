@@ -71,7 +71,7 @@ describe('InvestmentsSection', () => {
     // Live search across the full market finds KO even though it was not in favorites
     const search = screen.getByLabelText('Buscar inversión');
     await user.type(search, 'ko');
-    expect(screen.getByText('KO')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ver detalle de KO' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '4% mes' }));
     expect(onChangeDeval).toHaveBeenCalledWith(4);
@@ -106,7 +106,7 @@ describe('InvestmentsSection', () => {
 
     await user.click(screen.getByRole('button', { name: 'Ver detalle de NVDA' }));
 
-    expect(screen.getByRole('dialog', { name: 'NVDA' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'NVDA · NVIDIA' })).toBeInTheDocument();
     expect(screen.getByText('Puntas de mercado')).toBeInTheDocument();
     expect(screen.getByText('$ 18.480,00')).toBeInTheDocument();
 
