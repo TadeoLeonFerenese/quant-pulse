@@ -72,29 +72,77 @@ describe('CryptoAssetRow', () => {
     expect(screen.queryByText('Funding normal')).not.toBeInTheDocument();
   });
 
-  it('is a single tappable button with a sibling favorite star button (no nested buttons)', async () => {
+  it('is a single tappable button with a sibling tracking toggle button (no nested buttons)', async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
-    const onToggleFavorite = vi.fn();
+    const onToggleTrack = vi.fn();
 
     const { container } = render(
       <CryptoAssetRow
         symbol="ADA"
         snapshot={sampleSnapshot}
         evaluation={sampleEval}
-        isFavorite
+        isTracked
         onSelect={onSelect}
-        onToggleFavorite={onToggleFavorite}
+        onToggleTrack={onToggleTrack}
       />,
     );
 
     await user.click(screen.getByRole('button', { name: 'Ver detalle de ADA' }));
     expect(onSelect).toHaveBeenCalledWith('ADA');
 
-    await user.click(screen.getByRole('button', { name: 'Quitar ADA de favoritas' }));
-    expect(onToggleFavorite).toHaveBeenCalledWith('ADA');
+    await user.click(screen.getByRole('button', { name: 'Quitar ADA de seguimiento' }));
+    expect(onToggleTrack).toHaveBeenCalledWith('ADA');
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(container.querySelector('button button')).toBeNull();
+  });
+
+  it('renders live P&L, target/stop alerts, and edit button inside Seguimiento details strip', async () => {
+    const user = userEvent.setup();
+    const onConfigureTracking = vi.fn();
+
+    render(
+      <CryptoAssetRow
+        symbol="ADA"
+        snapshot={sampleSnapshot}
+        evaluation={sampleEval}
+        isTracked
+        showTrackingDetails
+        trackingEntry={{
+          symbol: 'ADA',
+          entryPrice: 0.5,
+          quantity: 1_000,
+          targetPrice: 0.6,
+          stopLossPrice: 0.4,
+          note: 'Salida parcial',
+          updatedAtMs: 1_000,
+        }}
+        trackingMetrics={{
+          symbol: 'ADA',
+          currentPrice: 0.6245,
+          entryPrice: 0.5,
+          quantity: 1_000,
+          investedUsd: 500,
+          currentValueUsd: 624.5,
+          pnlUsd: 124.5,
+          pnlPct: 0.249,
+          targetPrice: 0.6,
+          distanceToTargetPct: (0.6 - 0.6245) / 0.6245,
+          stopLossPrice: 0.4,
+          distanceToStopPct: (0.6245 - 0.4) / 0.6245,
+          rangeProgressPct: 1,
+          alertStatus: 'TARGET_HIT',
+        }}
+        onConfigureTracking={onConfigureTracking}
+      />,
+    );
+
+    expect(screen.getByText(/P&L \+\$124\.50 \(\+24\.90%\)/)).toBeInTheDocument();
+    expect(screen.getByText('Objetivo alcanzado')).toBeInTheDocument();
+    expect(screen.getByText('Salida parcial')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Editar seguimiento de ADA' }));
+    expect(onConfigureTracking).toHaveBeenCalledWith('ADA');
   });
 
   it('does not fake affordance when onSelect is missing', () => {

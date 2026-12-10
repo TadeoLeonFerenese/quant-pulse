@@ -8,6 +8,7 @@ import { useInvestmentsStore } from '@/application/stores/useInvestmentsStore';
 import { useMacroStore } from '@/application/stores/useMacroStore';
 import { usePixStore } from '@/application/stores/usePixStore';
 import { normalizeCryptoSymbol, type CryptoMarketSnapshot } from '@/domain/crypto/types';
+import type { CryptoFearGreedSnapshot } from '@/domain/crypto/fearGreed';
 import type { HttpFetcherPort, SnapshotCachePort } from '@/domain/integrity/ports';
 import type { InvestmentsMarketSnapshot } from '@/domain/investments/types';
 import type { FxQuoteMap } from '@/domain/macro/types';
@@ -17,12 +18,42 @@ import type { PixProviderQuote } from '@/domain/pix/types';
 import { fetchBinanceCryptoSnapshot } from '@/infrastructure/feeds/binanceClient';
 import { fetchComparaPixQuotes } from '@/infrastructure/feeds/comparaPixClient';
 import { fetchDolarApiQuotes, fetchMacroGapHistory } from '@/infrastructure/feeds/dolarApiClient';
+import { fetchCryptoFearGreed } from '@/infrastructure/feeds/fearGreedClient';
 import { fetchInvestmentsSnapshot } from '@/infrastructure/feeds/investmentsClient';
 
 export const MACRO_SOURCE_ID = 'macro:dolarapi';
 export const INVESTMENTS_SOURCE_ID = 'investments:market';
 export const PIX_SOURCE_ID = 'pix:comparapix';
+export const FEAR_GREED_CACHE_KEY = 'crypto:fear-greed';
+export const CRYPTO_REFRESH_CONCURRENCY = 3;
 export const cryptoSourceId = (symbol: string): string => `crypto:${normalizeCryptoSymbol(symbol)}`;
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) {
+    return [];
+  }
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  const runners = Array.from({ length: limit }, async () => {
+    while (nextIndex < items.length) {
+      const currentIndex = nextIndex;
+      nextIndex += 1;
+      const item = items[currentIndex];
+      if (item !== undefined) {
+        results[currentIndex] = await worker(item);
+      }
+    }
+  });
+
+  await Promise.all(runners);
+  return results;
+}
 
 export interface RefreshMarketDataDeps {
   readonly fetcher: HttpFetcherPort;
@@ -128,13 +159,23 @@ export async function refreshCryptoSymbol(
   const baseline = useIntegrityStore.getState().baselines[sourceId] ?? [];
   const previousOpenInterest = useCryptoStore.getState().snapshots[symbol]?.openInterest;
 
+  const fetchWithTimeoutRetry = async () => {
+    const first = await fetchBinanceCryptoSnapshot(symbol, deps.fetcher, {
+      ...(previousOpenInterest !== undefined ? { previousOpenInterest } : {}),
+      ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}),
+    });
+    if (first.ok || first.code !== 'TIMEOUT') {
+      return first;
+    }
+    return fetchBinanceCryptoSnapshot(symbol, deps.fetcher, {
+      ...(previousOpenInterest !== undefined ? { previousOpenInterest } : {}),
+      ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}),
+    });
+  };
+
   const outcome = await runWithIntegrity<CryptoMarketSnapshot>({
     sourceId,
-    fetchData: () =>
-      fetchBinanceCryptoSnapshot(symbol, deps.fetcher, {
-        ...(previousOpenInterest !== undefined ? { previousOpenInterest } : {}),
-        ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}),
-      }),
+    fetchData: fetchWithTimeoutRetry,
     extractPrice: (snapshot) => snapshot.markPrice,
     baseline,
     cache: deps.cache,
@@ -203,6 +244,45 @@ export async function refreshInvestmentsFeed(
   return outcome;
 }
 
+export async function refreshCryptoFearGreed(
+  deps: RefreshMarketDataDeps,
+): Promise<CryptoFearGreedSnapshot | null> {
+  const result = await fetchCryptoFearGreed(deps.fetcher, {
+    ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}),
+    ...(deps.now !== undefined ? { now: deps.now } : {}),
+  });
+
+  if (result.ok) {
+    useCryptoStore.getState().setFearGreed(result.data);
+    try {
+      await deps.cache.set({
+        sourceId: FEAR_GREED_CACHE_KEY,
+        data: result.data,
+        capturedAtMs: result.data.capturedAtMs,
+      });
+    } catch {
+      // Cache persistence is best-effort
+    }
+    return result.data;
+  }
+
+  try {
+    const cached = await deps.cache.get<CryptoFearGreedSnapshot>(FEAR_GREED_CACHE_KEY);
+    if (cached !== null) {
+      const fallback: CryptoFearGreedSnapshot = {
+        ...cached.data,
+        isCachedFallback: true,
+      };
+      useCryptoStore.getState().setFearGreed(fallback);
+      return fallback;
+    }
+  } catch {
+    // Ignore cache read error
+  }
+
+  return null;
+}
+
 export async function refreshAllMarketData(
   deps: RefreshMarketDataDeps,
 ): Promise<RefreshAllMarketDataOutcome> {
@@ -212,7 +292,10 @@ export async function refreshAllMarketData(
     refreshMacroFeed(deps),
     refreshInvestmentsFeed(deps),
     refreshPixFeed(deps),
-    Promise.all(watchlist.map((symbol) => refreshCryptoSymbol(symbol, deps))),
+    mapWithConcurrency(watchlist, CRYPTO_REFRESH_CONCURRENCY, (symbol) =>
+      refreshCryptoSymbol(symbol, deps),
+    ),
+    refreshCryptoFearGreed(deps),
   ]);
 
   return { macro, investments, pix, crypto };

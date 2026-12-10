@@ -90,30 +90,64 @@ describe('CryptoWatchlistSection', () => {
     expect(container.querySelectorAll('[data-symbol]')).toHaveLength(14);
   });
 
-  it('supports filtering by Favoritas and toggling a crypto favorite with 1 tap', async () => {
+  it('supports filtering by Seguimiento, toggling tracking in 1 tap, showing portfolio P&L summary, and rendering Fear & Greed thermometer', async () => {
     const user = userEvent.setup();
-    const onToggleFavorite = vi.fn();
+    const onToggleTrack = vi.fn();
+    const onSaveTracking = vi.fn();
 
     const { container } = render(
       <CryptoWatchlistSection
         items={fourteenItems.slice(0, 6)}
-        favorites={['BTC', 'ADA']}
-        onToggleFavorite={onToggleFavorite}
+        tracked={{
+          BTC: {
+            symbol: 'BTC',
+            entryPrice: 80,
+            quantity: 2,
+            targetPrice: 95,
+            updatedAtMs: 1_000,
+          },
+          ADA: { symbol: 'ADA', updatedAtMs: 1_000 },
+        }}
+        fearGreed={{
+          current: { value: 26, zone: 'FEAR', timestampMs: 1_700_000_000_000 },
+          previousDay: { value: 30, zone: 'FEAR', timestampMs: 1_699_913_600_000 },
+          lastWeek: null,
+          lastMonth: null,
+          history: [{ value: 26, zone: 'FEAR', timestampMs: 1_700_000_000_000 }],
+          capturedAtMs: 1_700_000_005_000,
+        }}
+        onToggleTrack={onToggleTrack}
+        onSaveTracking={onSaveTracking}
         onOpenManageModal={vi.fn()}
       />,
     );
 
+    // Fear & Greed thermometer renders at top of crypto section
+    expect(screen.getByText('Termómetro Miedo y Codicia')).toBeInTheDocument();
+    expect(screen.getByText('26')).toBeInTheDocument();
+
     // Default tab is Todas (6)
     expect(container.querySelectorAll('[data-symbol]')).toHaveLength(6);
 
-    // Star ETH in 1 tap
-    await user.click(screen.getByRole('button', { name: 'Guardar ETH en favoritas' }));
-    expect(onToggleFavorite).toHaveBeenCalledWith('ETH');
+    // Track ETH in 1 tap
+    await user.click(screen.getByRole('button', { name: 'Seguir ETH' }));
+    expect(onToggleTrack).toHaveBeenCalledWith('ETH');
 
-    // Switch to Favoritas tab -> only BTC & ADA
-    await user.click(screen.getByRole('button', { name: /^Favoritas/i }));
-    const favRows = container.querySelectorAll('[data-symbol]');
-    expect(Array.from(favRows).map((el) => el.getAttribute('data-symbol'))).toEqual(['BTC', 'ADA']);
+    // Switch to Seguimiento tab -> only BTC & ADA + portfolio summary + alert count
+    await user.click(screen.getByRole('button', { name: /^Seguimiento/i }));
+    const trackedRows = container.querySelectorAll('[data-symbol]');
+    expect(Array.from(trackedRows).map((el) => el.getAttribute('data-symbol'))).toEqual([
+      'BTC',
+      'ADA',
+    ]);
+    expect(screen.getByText('$200.00')).toBeInTheDocument();
+    expect(screen.getByText('1 alerta de precio alcanzada')).toBeInTheDocument();
+
+    // Open tracking config modal for ADA and save entry price
+    await user.click(screen.getByRole('button', { name: 'Configurar seguimiento de ADA' }));
+    await user.type(screen.getByLabelText(/Precio de entrada/i), '0.50');
+    await user.click(screen.getByRole('button', { name: /Guardar seguimiento/i }));
+    expect(onSaveTracking).toHaveBeenCalledWith({ symbol: 'ADA', entryPrice: 0.5 });
   });
 
   it('keeps the list compact and opens a detail sheet with funding/OI squeeze, VaR and R:R on tap', async () => {

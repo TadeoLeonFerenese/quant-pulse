@@ -55,21 +55,26 @@ describe('InvestmentDetailSheet', () => {
     expect(screen.getAllByText('--').length).toBe(3);
   });
 
-  it('toggles favorite from inside the detail', async () => {
+  it('toggles tracking and opens configuration from inside the detail', async () => {
     const user = userEvent.setup();
-    const onToggleFavorite = vi.fn();
+    const onToggleTrack = vi.fn();
+    const onConfigureTracking = vi.fn();
 
     render(
       <InvestmentDetailSheet
         asset={nvda}
-        isFavorite={false}
-        onToggleFavorite={onToggleFavorite}
+        isTracked={false}
+        onToggleTrack={onToggleTrack}
+        onConfigureTracking={onConfigureTracking}
         onClose={vi.fn()}
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: /Guardar en favoritas/i }));
-    expect(onToggleFavorite).toHaveBeenCalledWith('NVDA');
+    await user.click(screen.getByRole('button', { name: /Configurar seguimiento/i }));
+    expect(onConfigureTracking).toHaveBeenCalledWith(nvda);
+
+    await user.click(screen.getByRole('button', { name: /Seguir activo/i }));
+    expect(onToggleTrack).toHaveBeenCalledWith('NVDA');
   });
 
   it('loads historical data via loadHistory and renders the interactive area chart with period switch', async () => {
@@ -113,6 +118,12 @@ describe('InvestmentDetailSheet', () => {
 
     expect(document.querySelector('svg[data-chart="area"]')).toBeInTheDocument();
 
+    // Switch to Velas mode on daily OHLCV candles without extra fetches
+    await user.click(screen.getByRole('button', { name: 'Velas' }));
+    expect(document.querySelector('svg[data-chart="candlestick"]')).toBeInTheDocument();
+    expect(loadHistory).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Línea' }));
     await user.click(screen.getByRole('button', { name: '3M' }));
     expect(loadHistory).toHaveBeenCalledTimes(1);
     expect(screen.getByText('$ 14.800,00')).toBeInTheDocument();

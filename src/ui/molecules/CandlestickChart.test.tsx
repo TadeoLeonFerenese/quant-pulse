@@ -100,4 +100,47 @@ describe('CandlestickChart', () => {
 
     expect(screen.getByText('Sin velas verificadas para esta temporalidad.')).toBeInTheDocument();
   });
+
+  it('switches cleanly between Velas and Línea/Área modes reusing the same OHLCV candles and crosshair', async () => {
+    const user = userEvent.setup();
+    const onSelectMode = vi.fn();
+
+    const { container } = render(
+      <CandlestickChart
+        candles={sampleCandles}
+        interval="1d"
+        formatPrice={(v) => `$${v.toFixed(0)}`}
+        onSelectMode={onSelectMode}
+        onSelectInterval={vi.fn()}
+      />,
+    );
+
+    const velasBtn = screen.getByRole('button', { name: 'Velas' });
+    const lineaBtn = screen.getByRole('button', { name: 'Línea' });
+    expect(velasBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(lineaBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(lineaBtn);
+    expect(onSelectMode).toHaveBeenCalledWith('line');
+    expect(lineaBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(velasBtn).toHaveAttribute('aria-pressed', 'false');
+
+    const lineSvg = container.querySelector('svg[data-chart="line"]');
+    expect(lineSvg).toBeInTheDocument();
+    expect(container.querySelector('[data-series="line-area"]')).toBeInTheDocument();
+    expect(container.querySelectorAll('[data-candle-dir]')).toHaveLength(0);
+
+    // Crosshair + focus dot work in Línea mode
+    if (lineSvg !== null) {
+      fireEvent.pointerMove(lineSvg, { clientX: 120 });
+      expect(container.querySelector('[data-crosshair="active"] circle')).toBeInTheDocument();
+      fireEvent.pointerLeave(lineSvg);
+      expect(container.querySelector('[data-crosshair="active"]')).not.toBeInTheDocument();
+    }
+
+    // Switch back to Velas
+    await user.click(velasBtn);
+    expect(container.querySelector('svg[data-chart="candlestick"]')).toBeInTheDocument();
+    expect(container.querySelectorAll('[data-candle-dir]')).toHaveLength(3);
+  });
 });

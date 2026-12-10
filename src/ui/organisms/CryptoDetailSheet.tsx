@@ -1,8 +1,9 @@
-import { Info, Star } from 'lucide-react';
+import { Bookmark, Info, Target } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { BinanceKlineInterval, OhlcCandle } from '@/domain/charts/types';
 import type { CryptoMarketSnapshot, CryptoRiskEvaluation } from '@/domain/crypto/types';
 import type { FetchResult } from '@/domain/integrity/ports';
+import { evaluateCryptoTracking, type CryptoTrackingEntry } from '@/domain/math/cryptoTracking';
 import { Button } from '@/ui/atoms/Button';
 import { ChangePill } from '@/ui/atoms/ChangePill';
 import { CryptoIcon, getCryptoMeta } from '@/ui/atoms/CryptoIcon';
@@ -19,7 +20,7 @@ import {
   REGIME_LABELS,
   TREND_LABELS,
 } from '@/ui/formatters/cryptoDisplay';
-import { CandlestickChart } from '@/ui/molecules/CandlestickChart';
+import { CandlestickChart, type CryptoChartMode } from '@/ui/molecules/CandlestickChart';
 import {
   DetailStatList,
   type DetailStat,
@@ -41,9 +42,15 @@ export type CryptoCandlesLoader = (
 export interface CryptoDetailSheetProps {
   /** Selected asset; `null` (or missing data) keeps the sheet closed. */
   readonly item: CryptoDetailItem | null;
+  readonly isTracked?: boolean;
+  /** Legacy alias for `isTracked`. */
   readonly isFavorite?: boolean;
+  readonly trackingEntry?: CryptoTrackingEntry | null;
   readonly loadCandles?: CryptoCandlesLoader;
+  readonly onToggleTrack?: (symbol: string) => void;
+  /** Legacy alias for `onToggleTrack`. */
   readonly onToggleFavorite?: (symbol: string) => void;
+  readonly onConfigureTracking?: (symbol: string) => void;
   readonly onClose: () => void;
 }
 
@@ -52,6 +59,74 @@ type CandleCacheEntry =
   | { readonly status: 'error' };
 
 const MIN_REWARD_TO_RISK = 2.5;
+
+function formatUsdAmount(value: number): string {
+  const formatted = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Math.abs(value));
+  return `${value < 0 ? '-' : ''}$${formatted}`;
+}
+
+function buildTrackingStats(entry: CryptoTrackingEntry, markPrice: number): readonly DetailStat[] {
+  const metrics = evaluateCryptoTracking(entry, markPrice);
+  if (metrics === null) {
+    return [];
+  }
+
+  const stats: DetailStat[] = [];
+  if (metrics.entryPrice !== null) {
+    stats.push({ label: 'Precio de entrada', value: `$${formatUsdPrice(metrics.entryPrice)}` });
+  }
+  if (metrics.quantity !== null) {
+    stats.push({ label: 'Cantidad', value: `${String(metrics.quantity)} ${entry.symbol}` });
+  }
+  if (metrics.currentValueUsd !== null) {
+    stats.push({ label: 'Valor actual', value: formatUsdAmount(metrics.currentValueUsd) });
+  }
+  if (metrics.pnlUsd !== null && metrics.pnlPct !== null) {
+    stats.push({
+      label: 'P&L en vivo',
+      value: `${metrics.pnlUsd >= 0 ? '+' : ''}${formatUsdAmount(metrics.pnlUsd)} (${formatSignedRatioPct(metrics.pnlPct)})`,
+      tone: metrics.pnlUsd >= 0 ? 'positive' : 'negative',
+    });
+  } else if (metrics.pnlPct !== null) {
+    stats.push({
+      label: 'Variación vs. entrada',
+      value: formatSignedRatioPct(metrics.pnlPct),
+      tone: metrics.pnlPct >= 0 ? 'positive' : 'negative',
+    });
+  }
+  if (metrics.targetPrice !== null) {
+    const dist =
+      metrics.distanceToTargetPct !== null
+        ? metrics.distanceToTargetPct <= 0
+          ? 'Objetivo alcanzado'
+          : `Falta ${formatSignedRatioPct(metrics.distanceToTargetPct)}`
+        : undefined;
+    stats.push({
+      label: 'Precio objetivo',
+      value: `$${formatUsdPrice(metrics.targetPrice)}`,
+      tone: metrics.alertStatus === 'TARGET_HIT' ? 'positive' : 'default',
+      ...(dist !== undefined ? { hint: dist } : {}),
+    });
+  }
+  if (metrics.stopLossPrice !== null) {
+    const dist =
+      metrics.distanceToStopPct !== null
+        ? metrics.distanceToStopPct <= 0
+          ? 'Stop-loss alcanzado'
+          : `Margen -${(metrics.distanceToStopPct * 100).toFixed(2)}%`
+        : undefined;
+    stats.push({
+      label: 'Stop-loss',
+      value: `$${formatUsdPrice(metrics.stopLossPrice)}`,
+      tone: metrics.alertStatus === 'STOP_HIT' ? 'negative' : 'default',
+      ...(dist !== undefined ? { hint: dist } : {}),
+    });
+  }
+  return stats;
+}
 
 function buildRegimeStats(evaluation: CryptoRiskEvaluation): {
   readonly stats: readonly DetailStat[];
@@ -190,17 +265,25 @@ function buildVarStats(evaluation: CryptoRiskEvaluation): {
 
 /**
  * Detail view opened when tapping a crypto row (TradingView "symbol details" pattern):
- * renders Japanese candlesticks (OHLCV) + full regime, funding/OI, and VaR metrics.
+ * renders Japanese candlesticks (OHLCV) + tracking position/targets + full regime, funding/OI, and VaR metrics.
  */
 export function CryptoDetailSheet({
   item,
-  isFavorite = false,
+  isTracked,
+  isFavorite,
+  trackingEntry = null,
   loadCandles,
+  onToggleTrack,
   onToggleFavorite,
+  onConfigureTracking,
   onClose,
 }: CryptoDetailSheetProps) {
   const [interval, setInterval] = useState<BinanceKlineInterval>('1d');
+  const [chartMode, setChartMode] = useState<CryptoChartMode>('candlestick');
   const [candleCache, setCandleCache] = useState<Readonly<Record<string, CandleCacheEntry>>>({});
+
+  const trackedActive = isTracked ?? isFavorite ?? trackingEntry !== null;
+  const handleToggle = onToggleTrack ?? onToggleFavorite;
 
   const snapshot = item?.snapshot ?? null;
   const evaluation = item?.evaluation ?? null;
@@ -249,6 +332,8 @@ export function CryptoDetailSheet({
   const regimeBlock = buildRegimeStats(evaluation);
   const fundingBlock = buildFundingStats(snapshot, evaluation);
   const varBlock = buildVarStats(evaluation);
+  const trackingStats =
+    trackingEntry !== null ? buildTrackingStats(trackingEntry, snapshot.markPrice) : [];
 
   const activeCandles: readonly OhlcCandle[] = hasSnapshotDailyCandles
     ? (snapshot.dailyCandles ?? [])
@@ -289,11 +374,24 @@ export function CryptoDetailSheet({
         <CandlestickChart
           candles={activeCandles}
           interval={interval}
+          mode={chartMode}
+          onSelectMode={setChartMode}
           formatPrice={(price) => `$${formatUsdPrice(price)}`}
           isLoading={needsRemoteFetch}
           emptyMessage={chartEmptyMessage}
           {...(loadCandles !== undefined ? { onSelectInterval: setInterval } : {})}
         />
+
+        {trackingStats.length > 0 ? (
+          <div className="space-y-2">
+            <DetailStatList title="Tu seguimiento" stats={trackingStats} />
+            {trackingEntry?.note !== undefined ? (
+              <p className="rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2 text-[11px] text-slate-400">
+                Nota: {trackingEntry.note}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="space-y-2 rounded-xl border border-slate-800/90 bg-slate-950/70 p-3">
           <StatusPill tone={signalMeta.tone} icon={signalMeta.Icon}>
@@ -322,23 +420,41 @@ export function CryptoDetailSheet({
           {...(varBlock.emptyMessage !== undefined ? { emptyMessage: varBlock.emptyMessage } : {})}
         />
 
-        {onToggleFavorite !== undefined ? (
-          <Button
-            variant="secondary"
-            size="md"
-            fullWidth
-            aria-pressed={isFavorite}
-            onClick={() => {
-              onToggleFavorite(item.symbol);
-            }}
-          >
-            <Star
-              className={`h-4 w-4 shrink-0 ${isFavorite ? 'fill-amber-400 text-amber-400' : ''}`}
-              aria-hidden="true"
-            />
-            <span>{isFavorite ? 'Quitar de favoritas' : 'Guardar en favoritas'}</span>
-          </Button>
-        ) : null}
+        <div className="space-y-2">
+          {onConfigureTracking !== undefined ? (
+            <Button
+              variant="primary"
+              size="md"
+              fullWidth
+              onClick={() => {
+                onConfigureTracking(item.symbol);
+              }}
+            >
+              <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                {trackingStats.length > 0 ? 'Editar seguimiento' : 'Configurar seguimiento'}
+              </span>
+            </Button>
+          ) : null}
+
+          {handleToggle !== undefined ? (
+            <Button
+              variant="secondary"
+              size="md"
+              fullWidth
+              aria-pressed={trackedActive}
+              onClick={() => {
+                handleToggle(item.symbol);
+              }}
+            >
+              <Bookmark
+                className={`h-4 w-4 shrink-0 ${trackedActive ? 'fill-amber-400 text-amber-400' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{trackedActive ? 'Quitar de seguimiento' : 'Seguir moneda'}</span>
+            </Button>
+          ) : null}
+        </div>
 
         <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />

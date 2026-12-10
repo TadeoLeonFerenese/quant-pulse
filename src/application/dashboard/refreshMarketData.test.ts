@@ -11,10 +11,12 @@ import { usePixStore } from '@/application/stores/usePixStore';
 import { InMemorySnapshotCache } from '@/infrastructure/cache/inMemoryCache';
 import { createSafeFetcher } from '@/infrastructure/http/safeFetch';
 import {
+  CRYPTO_REFRESH_CONCURRENCY,
   cryptoSourceId,
   MACRO_SOURCE_ID,
   PIX_SOURCE_ID,
   refreshAllMarketData,
+  refreshCryptoFearGreed,
   refreshCryptoSymbol,
   refreshMacroFeed,
   refreshPixFeed,
@@ -308,5 +310,129 @@ describe('refreshMarketData orchestrator', () => {
     expect(pixFallback.state.status).toBe('OFFLINE_FALLBACK');
     expect(selectCanRecommendSource(useIntegrityStore.getState(), PIX_SOURCE_ID)).toBe(false);
     expect(usePixStore.getState().providers).toHaveLength(2);
+  });
+
+  it('refreshes Fear & Greed index with cache fallback on outage without blocking core integrity', async () => {
+    const cache = new InMemorySnapshotCache();
+    const fngFetch = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            data: [
+              { value: '24', timestamp: '1765324800' },
+              { value: '30', timestamp: '1765238400' },
+            ],
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+
+    const live = await refreshCryptoFearGreed({
+      fetcher: createSafeFetcher(fngFetch),
+      cache,
+      now: () => 50_000,
+    });
+
+    expect(live?.current.value).toBe(24);
+    expect(live?.isCachedFallback).toBeUndefined();
+    expect(useCryptoStore.getState().fearGreed?.current.zone).toBe('EXTREME_FEAR');
+
+    // Outage falls back to cached snapshot cleanly
+    const failedFetch = vi.fn<typeof fetch>(() => Promise.reject(new TypeError('offline')));
+    const fallback = await refreshCryptoFearGreed({
+      fetcher: createSafeFetcher(failedFetch),
+      cache,
+      now: () => 60_000,
+    });
+    expect(fallback?.current.value).toBe(24);
+    expect(fallback?.isCachedFallback).toBe(true);
+    expect(useCryptoStore.getState().fearGreed?.isCachedFallback).toBe(true);
+  });
+
+  it('bounds concurrent crypto symbol refreshes to prevent browser connection-queue timeouts', async () => {
+    const symbols = ['BTC', 'ETH', 'ADA', 'SOL', 'BNB', 'XRP', 'LINK', 'DOGE', 'SUI', 'DOT'];
+    useCryptoStore.setState({ watchlist: symbols, snapshots: {} });
+
+    const inFlightSymbols = new Set<string>();
+    let peakConcurrentSymbols = 0;
+
+    const baseFetch = makeMockFetch();
+    const trackingFetch = vi.fn<typeof fetch>(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/fapi/v1/premiumIndex?symbol=')) {
+        const pair = new URL(url).searchParams.get('symbol') ?? '';
+        inFlightSymbols.add(pair);
+        if (inFlightSymbols.size > peakConcurrentSymbols) {
+          peakConcurrentSymbols = inFlightSymbols.size;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        inFlightSymbols.delete(pair);
+      }
+      return baseFetch(input, init);
+    });
+
+    await refreshAllMarketData({
+      fetcher: createSafeFetcher(trackingFetch),
+      cache: new InMemorySnapshotCache(),
+      now: () => 70_000,
+    });
+
+    expect(peakConcurrentSymbols).toBeGreaterThan(0);
+    expect(peakConcurrentSymbols).toBeLessThanOrEqual(CRYPTO_REFRESH_CONCURRENCY);
+    for (const sym of symbols) {
+      expect(useCryptoStore.getState().snapshots[sym]).toBeDefined();
+    }
+  });
+
+  it('retries once on a transient TIMEOUT for a crypto symbol and falls back to cache if timeout persists', async () => {
+    const cache = new InMemorySnapshotCache();
+    const baseFetch = makeMockFetch();
+
+    // Prime cache with a valid SOL snapshot
+    await refreshCryptoSymbol('SOL', {
+      fetcher: createSafeFetcher(baseFetch),
+      cache,
+      now: () => 80_000,
+    });
+
+    // Simulate 1 transient TIMEOUT followed by immediate success
+    let premiumAttempts = 0;
+    const flakyFetch = vi.fn<typeof fetch>((input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/fapi/v1/premiumIndex?symbol=SOLUSDT')) {
+        premiumAttempts += 1;
+        if (premiumAttempts === 1) {
+          const err = new Error('Timed out');
+          err.name = 'AbortError';
+          return Promise.reject(err);
+        }
+      }
+      return baseFetch(input, init);
+    });
+
+    const recovered = await refreshCryptoSymbol('SOL', {
+      fetcher: createSafeFetcher(flakyFetch),
+      cache,
+      now: () => 85_000,
+    });
+    expect(recovered.state.status).toBe('FRESH');
+    expect(premiumAttempts).toBe(2);
+
+    // Persistent TIMEOUT (both attempts fail) still enforces fail-closed cache fallback
+    const alwaysTimeoutFetch = vi.fn<typeof fetch>(() => {
+      const err = new Error('Timed out');
+      err.name = 'AbortError';
+      return Promise.reject(err);
+    });
+    const degraded = await refreshCryptoSymbol('SOL', {
+      fetcher: createSafeFetcher(alwaysTimeoutFetch),
+      cache,
+      now: () => 90_000,
+    });
+    expect(degraded.state.status).toBe('OFFLINE_FALLBACK');
+    expect(selectCanRecommendSource(useIntegrityStore.getState(), cryptoSourceId('SOL'))).toBe(
+      false,
+    );
   });
 });

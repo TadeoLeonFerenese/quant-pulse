@@ -166,6 +166,19 @@ function createStubFetch(options: { readonly failPix?: boolean } = {}): typeof f
         ),
       );
     }
+    if (url.startsWith('https://api.alternative.me/fng/')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            data: [
+              { value: '32', timestamp: '1765324800' },
+              { value: '29', timestamp: '1765238400' },
+            ],
+          }),
+          { status: 200 },
+        ),
+      );
+    }
     return Promise.resolve(new Response('Not found', { status: 404 }));
   });
 }
@@ -226,11 +239,14 @@ describe('DashboardContainer', () => {
     expect(screen.getByText('NVDA')).toBeInTheDocument();
     expect(screen.getByText('SONY')).toBeInTheDocument();
 
-    // Switch to Cripto tab (no Simular pill)
+    // Switch to Cripto tab (no Simular pill) -> Fear & Greed thermometer + Seguimiento tab visible
     await user.click(screen.getByRole('tab', { name: 'Cripto' }));
     expect(screen.getByRole('tab', { name: 'Cripto' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('button', { name: 'Abrir simulador' })).not.toBeInTheDocument();
     expect(screen.getByText('Semáforo Cripto')).toBeInTheDocument();
+    expect(screen.getByText('Termómetro Miedo y Codicia')).toBeInTheDocument();
+    expect(screen.getByText('32')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Seguimiento/i })).toBeInTheDocument();
 
     // Switch to PIX tab (no Simular pill)
     await user.click(screen.getByRole('tab', { name: 'PIX' }));

@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { Calculator } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cryptoSourceId,
   INVESTMENTS_SOURCE_ID,
@@ -105,20 +105,35 @@ export function DashboardContainer({
     };
   }, [providedFetcher, providedCache, now]);
 
+  const inFlightRefreshRef = useRef<Promise<unknown> | null>(null);
+
+  const runDeduplicatedRefresh = useCallback(() => {
+    if (inFlightRefreshRef.current !== null) {
+      return inFlightRefreshRef.current;
+    }
+    const promise = refreshAllMarketData(deps).finally(() => {
+      if (inFlightRefreshRef.current === promise) {
+        inFlightRefreshRef.current = null;
+      }
+    });
+    inFlightRefreshRef.current = promise;
+    return promise;
+  }, [deps]);
+
   const runManualRefresh = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      await refreshAllMarketData(deps);
+      await runDeduplicatedRefresh();
     } finally {
       setHasCompletedInitialSync(true);
       setIsRefreshing(false);
     }
-  }, [deps]);
+  }, [runDeduplicatedRefresh]);
 
   useEffect(() => {
     let active = true;
     if (autoRefreshOnMount) {
-      void refreshAllMarketData(deps).finally(() => {
+      void runDeduplicatedRefresh().finally(() => {
         if (active) {
           setHasCompletedInitialSync(true);
         }
@@ -126,7 +141,7 @@ export function DashboardContainer({
     }
 
     const pollId = window.setInterval(() => {
-      void refreshAllMarketData(deps);
+      void runDeduplicatedRefresh();
     }, pollIntervalMs);
 
     const freshnessId = window.setInterval(() => {
@@ -138,7 +153,7 @@ export function DashboardContainer({
       window.clearInterval(pollId);
       window.clearInterval(freshnessId);
     };
-  }, [autoRefreshOnMount, deps, freshnessIntervalMs, now, pollIntervalMs]);
+  }, [autoRefreshOnMount, freshnessIntervalMs, now, pollIntervalMs, runDeduplicatedRefresh]);
 
   const isBootstrapping = !hasCompletedInitialSync;
   const globalSummary = selectGlobalIntegritySummary(integrityState);
@@ -265,13 +280,15 @@ export function DashboardContainer({
           ) : activeTab === 'investments' ? (
             <InvestmentsSection
               evaluation={investmentsEvaluation}
-              watchlist={investmentsState.watchlist}
+              tracked={investmentsState.tracked}
               expectedMonthlyDevalPct={investmentsState.expectedMonthlyDevalPct}
               isLoading={isBootstrapping}
               sourceStatus={investmentsSource?.status ?? 'OFFLINE_EMPTY'}
               sourceCapturedAtMs={investmentsSource?.snapshot?.capturedAtMs ?? null}
               onChangeExpectedMonthlyDevalPct={investmentsState.setExpectedMonthlyDevalPct}
-              onToggleFavorite={investmentsState.toggleSymbol}
+              onToggleTrack={investmentsState.toggleSymbol}
+              onSaveTracking={investmentsState.upsertTracking}
+              onRemoveTracking={investmentsState.removeTracking}
               loadInvestmentHistory={handleLoadInvestmentHistory}
               onOpenManageModal={() => {
                 setIsInvestmentsModalOpen(true);
@@ -280,12 +297,15 @@ export function DashboardContainer({
           ) : activeTab === 'crypto' ? (
             <CryptoWatchlistSection
               items={cryptoItems}
-              favorites={cryptoState.favorites}
+              tracked={cryptoState.tracked}
+              fearGreed={cryptoState.fearGreed}
               isLoading={isBootstrapping}
               sourceStatus={cryptoStatus}
               sourceCapturedAtMs={cryptoCapturedAtMs}
               onQuickAddSymbol={handleAddCryptoSymbol}
-              onToggleFavorite={cryptoState.toggleFavorite}
+              onToggleTrack={cryptoState.toggleTracked}
+              onSaveTracking={cryptoState.upsertTracking}
+              onRemoveTracking={cryptoState.removeTracking}
               loadCryptoCandles={handleLoadCryptoCandles}
               onOpenManageModal={() => {
                 setIsCryptoModalOpen(true);

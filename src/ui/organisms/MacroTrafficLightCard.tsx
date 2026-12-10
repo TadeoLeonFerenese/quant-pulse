@@ -64,11 +64,11 @@ const LIGHT_META: Readonly<
   },
   NEUTRAL: {
     label: 'Neutral',
-    tone: 'neutral',
+    tone: 'info',
     Icon: MinusCircle,
-    cardBorder: 'border-slate-800',
-    calloutAccent: 'border-l-slate-600 bg-slate-950/60',
-    iconTone: 'border-slate-700 bg-slate-800/80 text-slate-300',
+    cardBorder: 'border-sky-800/45',
+    calloutAccent: 'border-l-sky-400 bg-sky-950/20',
+    iconTone: 'border-sky-500/35 bg-sky-500/15 text-sky-400',
   },
   CAUTION: {
     label: 'Cautela',

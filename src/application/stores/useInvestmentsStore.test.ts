@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { selectInvestmentsEvaluation, useInvestmentsStore } from './useInvestmentsStore';
+import {
+  readStoredInvestmentTracking,
+  selectInvestmentsEvaluation,
+  useInvestmentsStore,
+} from './useInvestmentsStore';
 
 describe('useInvestmentsStore', () => {
   beforeEach(() => {
@@ -11,6 +15,7 @@ describe('useInvestmentsStore', () => {
     expect(state.watchlist).toContain('NVDA');
     expect(state.watchlist).toContain('SONY');
     expect(state.watchlist).toContain('AL30');
+    expect(state.tracked.NVDA).toBeDefined();
 
     expect(selectInvestmentsEvaluation(state, true).canRecommend).toBe(false);
 
@@ -46,11 +51,44 @@ describe('useInvestmentsStore', () => {
     expect(blocked.cedears).toHaveLength(0);
   });
 
-  it('adds and removes watchlist symbols cleanly', () => {
+  it('adds, toggles, upserts full tracking config, and removes cleanly', () => {
     useInvestmentsStore.getState().addSymbol('tsla');
     expect(useInvestmentsStore.getState().watchlist).toContain('TSLA');
+    expect(useInvestmentsStore.getState().tracked.TSLA).toBeDefined();
+
+    useInvestmentsStore.getState().upsertTracking({
+      symbol: ' nvda ',
+      entryPrice: 16_000,
+      quantity: 10,
+      targetPrice: 22_000,
+      stopLossPrice: 14_500,
+      note: '  Compra escalonada  ',
+    });
+
+    const saved = useInvestmentsStore.getState().tracked.NVDA;
+    expect(saved?.entryPrice).toBe(16_000);
+    expect(saved?.quantity).toBe(10);
+    expect(saved?.targetPrice).toBe(22_000);
+    expect(saved?.stopLossPrice).toBe(14_500);
+    expect(saved?.note).toBe('Compra escalonada');
+
+    const rehydrated = readStoredInvestmentTracking();
+    expect(rehydrated.NVDA?.entryPrice).toBe(16_000);
 
     useInvestmentsStore.getState().removeSymbol('sony');
     expect(useInvestmentsStore.getState().watchlist).not.toContain('SONY');
+    expect(useInvestmentsStore.getState().tracked.SONY).toBeUndefined();
+  });
+
+  it('automatically migrates legacy favorites watchlist into investment tracking storage', () => {
+    globalThis.localStorage.removeItem('quant-pulse:investments-tracking:v1');
+    globalThis.localStorage.setItem(
+      'quant-pulse:investments-watchlist:v1',
+      JSON.stringify(['NVDA', 'YPFD', 'AL30D']),
+    );
+
+    const migrated = readStoredInvestmentTracking();
+    expect(Object.keys(migrated)).toEqual(['NVDA', 'YPFD', 'AL30D']);
+    expect(globalThis.localStorage.getItem('quant-pulse:investments-tracking:v1')).not.toBeNull();
   });
 });

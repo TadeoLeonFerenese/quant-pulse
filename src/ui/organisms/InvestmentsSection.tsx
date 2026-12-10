@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Bookmark,
   CheckCircle2,
   ChevronDown,
   ExternalLink,
@@ -11,33 +12,56 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type {
+  InvestmentTrackingDraft,
+  InvestmentTrackingEntry,
+} from '@/application/stores/useInvestmentsStore';
 import type { IntegrityStatus } from '@/domain/integrity/types';
 import type {
   EvaluatedInvestmentAsset,
   InvestmentsSignalEvaluation,
+  MarketAssetQuote,
 } from '@/domain/investments/types';
+import {
+  evaluateCryptoTracking,
+  summarizeCryptoPortfolio,
+  type CryptoPositionMetrics,
+} from '@/domain/math/cryptoTracking';
 import { tnaToEffectiveMonthlyRate, tnaToTeaPct } from '@/domain/math/investments';
 import { Button } from '@/ui/atoms/Button';
 import { StatusPill } from '@/ui/atoms/StatusPill';
+import { formatSignedRatioPct } from '@/ui/formatters/cryptoDisplay';
+import {
+  formatInvestmentAmount,
+  formatInvestmentSignedAmount,
+  resolveInvestmentCurrency,
+} from '@/ui/formatters/investmentDisplay';
 import { InvestmentAssetRow } from '@/ui/molecules/InvestmentAssetRow';
 import { SourceAttributionFooter } from '@/ui/molecules/SourceAttributionFooter';
 import {
   InvestmentDetailSheet,
   type InvestmentHistoryLoader,
 } from '@/ui/organisms/InvestmentDetailSheet';
+import { InvestmentTrackingModal } from '@/ui/organisms/InvestmentTrackingModal';
 
-export type InvestmentCategoryTab = 'favorites' | 'cedears' | 'stocks' | 'bonds' | 'plazofijo';
+export type InvestmentCategoryTab = 'tracking' | 'cedears' | 'stocks' | 'bonds' | 'plazofijo';
 export type SignalFilter = 'ALL' | 'OPPORTUNITY' | 'TREND_UP';
 
 export interface InvestmentsSectionProps {
   readonly evaluation: InvestmentsSignalEvaluation;
+  readonly tracked?: Readonly<Record<string, InvestmentTrackingEntry>>;
+  /** Legacy alias for tracked symbols. */
   readonly watchlist?: readonly string[];
   readonly expectedMonthlyDevalPct: number;
   readonly isLoading?: boolean;
   readonly sourceStatus?: IntegrityStatus;
   readonly sourceCapturedAtMs?: number | null;
   readonly onChangeExpectedMonthlyDevalPct: (pct: number) => void;
+  readonly onToggleTrack?: (symbol: string) => void;
+  /** Legacy alias for `onToggleTrack`. */
   readonly onToggleFavorite?: (symbol: string) => void;
+  readonly onSaveTracking?: (draft: InvestmentTrackingDraft) => void;
+  readonly onRemoveTracking?: (symbol: string) => void;
   readonly loadInvestmentHistory?: InvestmentHistoryLoader;
   readonly onOpenManageModal: () => void;
 }
@@ -67,28 +91,51 @@ function assetKey(asset: EvaluatedInvestmentAsset): string {
 
 export function InvestmentsSection({
   evaluation,
+  tracked,
   watchlist = [],
   expectedMonthlyDevalPct,
   isLoading = false,
   sourceStatus,
   sourceCapturedAtMs = null,
   onChangeExpectedMonthlyDevalPct,
+  onToggleTrack,
   onToggleFavorite,
+  onSaveTracking,
+  onRemoveTracking,
   loadInvestmentHistory,
   onOpenManageModal,
 }: InvestmentsSectionProps) {
-  const [category, setCategory] = useState<InvestmentCategoryTab>('favorites');
+  const [category, setCategory] = useState<InvestmentCategoryTab>('tracking');
   const [searchQuery, setSearchQuery] = useState('');
   const [signalFilter, setSignalFilter] = useState<SignalFilter>('ALL');
   const [visibleLimit, setVisibleLimit] = useState(INITIAL_PAGE_SIZE);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [editingQuote, setEditingQuote] = useState<MarketAssetQuote | null>(null);
 
-  const favoriteSet = useMemo(
-    () => new Set(watchlist.map((sym) => sym.trim().toUpperCase())),
-    [watchlist],
-  );
+  const handleToggleTrack = onToggleTrack ?? onToggleFavorite;
 
-  const favoriteAssets = useMemo<readonly EvaluatedInvestmentAsset[]>(
+  const trackedMap = useMemo<Readonly<Record<string, InvestmentTrackingEntry>>>(() => {
+    if (tracked !== undefined) {
+      const normalized: Record<string, InvestmentTrackingEntry> = {};
+      for (const [rawSym, entry] of Object.entries(tracked)) {
+        const sym = rawSym.trim().toUpperCase();
+        if (sym.length > 0) {
+          normalized[sym] = { ...entry, symbol: sym };
+        }
+      }
+      return normalized;
+    }
+    const fallback: Record<string, InvestmentTrackingEntry> = {};
+    for (const rawSym of watchlist) {
+      const sym = rawSym.trim().toUpperCase();
+      if (sym.length > 0) {
+        fallback[sym] = { symbol: sym, updatedAtMs: 0 };
+      }
+    }
+    return fallback;
+  }, [tracked, watchlist]);
+
+  const trackedAssets = useMemo<readonly EvaluatedInvestmentAsset[]>(
     () => [...evaluation.cedears, ...evaluation.stocks, ...evaluation.bonds, ...evaluation.notes],
     [evaluation.bonds, evaluation.cedears, evaluation.notes, evaluation.stocks],
   );
@@ -110,14 +157,51 @@ export function InvestmentsSection({
     return combined;
   }, [evaluation.allBondsAndNotes, evaluation.allCedears, evaluation.allStocks]);
 
+  const { metricsBySymbol, arsSummary, usdSummary, totalTriggeredAlerts } = useMemo(() => {
+    const priceBySym: Record<string, number> = {};
+    const currencyBySym: Record<string, 'ARS' | 'USD'> = {};
+
+    for (const asset of [...fullMarketCatalog, ...trackedAssets]) {
+      const sym = asset.quote.symbol.trim().toUpperCase();
+      if (Number.isFinite(asset.quote.price) && asset.quote.price > 0) {
+        priceBySym[sym] = asset.quote.price;
+      }
+      currencyBySym[sym] = resolveInvestmentCurrency(sym, asset.quote.kind);
+    }
+
+    const metrics: Record<string, CryptoPositionMetrics | null> = {};
+    const arsEntries: InvestmentTrackingEntry[] = [];
+    const usdEntries: InvestmentTrackingEntry[] = [];
+
+    for (const [sym, entry] of Object.entries(trackedMap)) {
+      const price = priceBySym[sym];
+      metrics[sym] = price !== undefined ? evaluateCryptoTracking(entry, price) : null;
+      if (currencyBySym[sym] === 'USD') {
+        usdEntries.push(entry);
+      } else {
+        arsEntries.push(entry);
+      }
+    }
+
+    const ars = summarizeCryptoPortfolio(arsEntries, priceBySym);
+    const usd = summarizeCryptoPortfolio(usdEntries, priceBySym);
+
+    return {
+      metricsBySymbol: metrics,
+      arsSummary: ars,
+      usdSummary: usd,
+      totalTriggeredAlerts: ars.triggeredAlertsCount + usd.triggeredAlertsCount,
+    };
+  }, [fullMarketCatalog, trackedAssets, trackedMap]);
+
   const normalizedQuery = searchQuery.trim().toUpperCase();
 
   const filteredAssets = useMemo<readonly EvaluatedInvestmentAsset[]>(() => {
     const baseList: readonly EvaluatedInvestmentAsset[] =
       normalizedQuery.length > 0
         ? fullMarketCatalog
-        : category === 'favorites'
-          ? favoriteAssets
+        : category === 'tracking'
+          ? trackedAssets
           : category === 'cedears'
             ? evaluation.allCedears
             : category === 'stocks'
@@ -138,10 +222,10 @@ export function InvestmentsSection({
     evaluation.allBondsAndNotes,
     evaluation.allCedears,
     evaluation.allStocks,
-    favoriteAssets,
     fullMarketCatalog,
     normalizedQuery,
     signalFilter,
+    trackedAssets,
   ]);
 
   const filteredBanks = useMemo(() => {
@@ -163,10 +247,10 @@ export function InvestmentsSection({
     }
     return (
       fullMarketCatalog.find((item) => assetKey(item) === selectedKey) ??
-      favoriteAssets.find((item) => assetKey(item) === selectedKey) ??
+      trackedAssets.find((item) => assetKey(item) === selectedKey) ??
       null
     );
-  }, [favoriteAssets, fullMarketCatalog, selectedKey]);
+  }, [fullMarketCatalog, selectedKey, trackedAssets]);
 
   const handleSelectAsset = useCallback((asset: EvaluatedInvestmentAsset) => {
     setSelectedKey(assetKey(asset));
@@ -182,22 +266,35 @@ export function InvestmentsSection({
   const handleCloseDetail = useCallback(() => {
     setSelectedKey(null);
   }, []);
+  const handleConfigureTracking = useCallback((asset: EvaluatedInvestmentAsset) => {
+    setEditingQuote(asset.quote);
+  }, []);
+  const handleCloseTrackingModal = useCallback(() => {
+    setEditingQuote(null);
+  }, []);
 
-  // Warm the top 4 favorite investment histories in the background so opening them is instant
+  // Warm the top 4 tracked investment histories in the background so opening them is instant
   useEffect(() => {
-    if (loadInvestmentHistory === undefined || favoriteAssets.length === 0) {
+    if (loadInvestmentHistory === undefined || trackedAssets.length === 0) {
       return;
     }
-    const candidates = favoriteAssets.filter((item) => item.quote.kind !== 'LECAP').slice(0, 4);
+    const candidates = trackedAssets.filter((item) => item.quote.kind !== 'LECAP').slice(0, 4);
     for (const item of candidates) {
       void loadInvestmentHistory(item.quote.kind, item.quote.symbol);
     }
-  }, [favoriteAssets, loadInvestmentHistory]);
+  }, [loadInvestmentHistory, trackedAssets]);
 
   const handleSelectCategory = (next: InvestmentCategoryTab) => {
     setCategory(next);
     setVisibleLimit(INITIAL_PAGE_SIZE);
   };
+
+  const hasArsSummary = arsSummary.positionedCount > 0 || arsSummary.totalCurrentValueUsd > 0;
+  const hasUsdSummary = usdSummary.positionedCount > 0 || usdSummary.totalCurrentValueUsd > 0;
+  const showPortfolioSummary =
+    category === 'tracking' &&
+    normalizedQuery.length === 0 &&
+    (hasArsSummary || hasUsdSummary || totalTriggeredAlerts > 0);
 
   return (
     <div className="space-y-4">
@@ -343,7 +440,7 @@ export function InvestmentsSection({
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-1 pr-6 touch-pan-x">
             {(
               [
-                { id: 'favorites', label: 'Favoritas', count: favoriteAssets.length },
+                { id: 'tracking', label: 'Seguimiento', count: trackedAssets.length },
                 { id: 'cedears', label: 'CEDEARs', count: evaluation.allCedears.length },
                 { id: 'stocks', label: 'Acciones AR', count: evaluation.allStocks.length },
                 {
@@ -367,9 +464,20 @@ export function InvestmentsSection({
                   handleSelectCategory(item.id);
                 }}
               >
+                {item.id === 'tracking' ? (
+                  <Bookmark
+                    className={`h-3.5 w-3.5 shrink-0 ${category === 'tracking' ? 'fill-current' : 'text-amber-400'}`}
+                    aria-hidden="true"
+                  />
+                ) : null}
                 <span>{item.label}</span>
                 {item.count > 0 ? (
                   <span className="font-mono text-[10px] opacity-80">({item.count})</span>
+                ) : null}
+                {item.id === 'tracking' && totalTriggeredAlerts > 0 ? (
+                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500/25 px-1 font-mono text-[10px] font-bold text-emerald-300">
+                    {totalTriggeredAlerts}
+                  </span>
                 ) : null}
               </Button>
             ))}
@@ -379,6 +487,83 @@ export function InvestmentsSection({
             className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-slate-900 to-transparent"
           />
         </div>
+
+        {showPortfolioSummary ? (
+          <div className="space-y-2.5 rounded-xl border border-slate-800/90 bg-slate-950/75 p-3 text-xs">
+            {hasArsSummary ? (
+              <div className="grid grid-cols-2 gap-2.5">
+                {arsSummary.totalCurrentValueUsd > 0 ? (
+                  <div>
+                    <span className="block text-[10px] tracking-wider text-slate-500 uppercase">
+                      En seguimiento (ARS)
+                    </span>
+                    <span className="font-mono text-sm font-bold text-slate-100 tabular-nums">
+                      {formatInvestmentAmount(arsSummary.totalCurrentValueUsd, 'ARS')}
+                    </span>
+                  </div>
+                ) : null}
+                {arsSummary.positionedCount > 0 && arsSummary.totalPnlPct !== null ? (
+                  <div>
+                    <span className="block text-[10px] tracking-wider text-slate-500 uppercase">
+                      P&amp;L (ARS)
+                    </span>
+                    <span
+                      className={`font-mono text-sm font-bold tabular-nums ${
+                        arsSummary.totalPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {formatInvestmentSignedAmount(arsSummary.totalPnlUsd, 'ARS')} (
+                      {formatSignedRatioPct(arsSummary.totalPnlPct)})
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {hasUsdSummary ? (
+              <div
+                className={`grid grid-cols-2 gap-2.5 ${hasArsSummary ? 'border-t border-slate-800/80 pt-2' : ''}`}
+              >
+                {usdSummary.totalCurrentValueUsd > 0 ? (
+                  <div>
+                    <span className="block text-[10px] tracking-wider text-slate-500 uppercase">
+                      En seguimiento (USD)
+                    </span>
+                    <span className="font-mono text-sm font-bold text-slate-100 tabular-nums">
+                      {formatInvestmentAmount(usdSummary.totalCurrentValueUsd, 'USD')}
+                    </span>
+                  </div>
+                ) : null}
+                {usdSummary.positionedCount > 0 && usdSummary.totalPnlPct !== null ? (
+                  <div>
+                    <span className="block text-[10px] tracking-wider text-slate-500 uppercase">
+                      P&amp;L (USD)
+                    </span>
+                    <span
+                      className={`font-mono text-sm font-bold tabular-nums ${
+                        usdSummary.totalPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {formatInvestmentSignedAmount(usdSummary.totalPnlUsd, 'USD')} (
+                      {formatSignedRatioPct(usdSummary.totalPnlPct)})
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {totalTriggeredAlerts > 0 ? (
+              <div className="flex items-center gap-1.5 border-t border-slate-800/80 pt-2 text-[11px] font-medium text-amber-300">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {totalTriggeredAlerts === 1
+                    ? '1 alerta de precio alcanzada'
+                    : `${String(totalTriggeredAlerts)} alertas de precio alcanzadas`}
+                </span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative flex-1">
@@ -488,16 +673,29 @@ export function InvestmentsSection({
         ) : visibleAssets.length > 0 ? (
           <div className="space-y-3">
             <div className="divide-y divide-slate-800/80 overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/70">
-              {visibleAssets.map((asset) => (
-                <InvestmentAssetRow
-                  key={assetKey(asset)}
-                  asset={asset}
-                  isFavorite={favoriteSet.has(asset.quote.symbol)}
-                  onSelect={handleSelectAsset}
-                  onPrefetch={handlePrefetchAsset}
-                  {...(onToggleFavorite !== undefined ? { onToggleFavorite } : {})}
-                />
-              ))}
+              {visibleAssets.map((asset) => {
+                const sym = asset.quote.symbol.trim().toUpperCase();
+                const entry = trackedMap[sym] ?? null;
+                const metrics = metricsBySymbol[sym] ?? null;
+                return (
+                  <InvestmentAssetRow
+                    key={assetKey(asset)}
+                    asset={asset}
+                    isTracked={entry !== null}
+                    trackingEntry={entry}
+                    trackingMetrics={metrics}
+                    showTrackingDetails={category === 'tracking' && normalizedQuery.length === 0}
+                    onSelect={handleSelectAsset}
+                    onPrefetch={handlePrefetchAsset}
+                    {...(handleToggleTrack !== undefined
+                      ? { onToggleTrack: handleToggleTrack }
+                      : {})}
+                    {...(onSaveTracking !== undefined
+                      ? { onConfigureTracking: handleConfigureTracking }
+                      : {})}
+                  />
+                );
+              })}
             </div>
             {remainingAssets > 0 ? (
               <Button
@@ -519,7 +717,9 @@ export function InvestmentsSection({
               ? 'Sincronizando mercado...'
               : normalizedQuery.length > 0
                 ? `No encontramos "${normalizedQuery}" con los filtros activos.`
-                : 'Sin activos disponibles para esta categoría todavía.'}
+                : category === 'tracking'
+                  ? 'Todavía no tenés activos en seguimiento. Tocá el marcador en cualquier CEDEAR, acción o bono para seguirlo acá.'
+                  : 'Sin activos disponibles para esta categoría todavía.'}
           </p>
         )}
 
@@ -536,11 +736,41 @@ export function InvestmentsSection({
 
       <InvestmentDetailSheet
         asset={selectedAsset}
-        isFavorite={selectedAsset !== null && favoriteSet.has(selectedAsset.quote.symbol)}
+        isTracked={
+          selectedAsset !== null &&
+          trackedMap[selectedAsset.quote.symbol.trim().toUpperCase()] !== undefined
+        }
+        trackingEntry={
+          selectedAsset !== null
+            ? (trackedMap[selectedAsset.quote.symbol.trim().toUpperCase()] ?? null)
+            : null
+        }
         onClose={handleCloseDetail}
         {...(loadInvestmentHistory !== undefined ? { loadHistory: loadInvestmentHistory } : {})}
-        {...(onToggleFavorite !== undefined ? { onToggleFavorite } : {})}
+        {...(handleToggleTrack !== undefined ? { onToggleTrack: handleToggleTrack } : {})}
+        {...(onSaveTracking !== undefined
+          ? {
+              onConfigureTracking: (asset) => {
+                setSelectedKey(null);
+                handleConfigureTracking(asset);
+              },
+            }
+          : {})}
       />
+
+      {onSaveTracking !== undefined ? (
+        <InvestmentTrackingModal
+          quote={editingQuote}
+          existingEntry={
+            editingQuote !== null
+              ? (trackedMap[editingQuote.symbol.trim().toUpperCase()] ?? null)
+              : null
+          }
+          onSave={onSaveTracking}
+          {...(onRemoveTracking !== undefined ? { onRemove: onRemoveTracking } : {})}
+          onClose={handleCloseTrackingModal}
+        />
+      ) : null}
     </div>
   );
 }

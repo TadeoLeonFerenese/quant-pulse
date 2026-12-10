@@ -112,8 +112,9 @@ describe('CryptoDetailSheet', () => {
     expect(screen.getByText('12.00%')).toBeInTheDocument();
     expect(screen.getByText('3.75:1')).toBeInTheDocument();
 
-    // Candlestick chart renders immediately from dailyCandles
+    // Candlestick chart renders immediately from dailyCandles and can toggle to Línea
     expect(document.querySelector('svg[data-chart="candlestick"]')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Línea' })).toBeInTheDocument();
   });
 
   it('loads on-demand candlestick intervals (e.g. 4H) via loadCandles callback', async () => {
@@ -183,21 +184,26 @@ describe('CryptoDetailSheet', () => {
     expect(screen.queryByText('3.75:1')).not.toBeInTheDocument();
   });
 
-  it('closes with the close button and toggles favorite from inside the detail sheet', async () => {
+  it('closes with the close button, displays tracking summary, and toggles tracking from inside the detail sheet', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
-    const onToggleFavorite = vi.fn();
+    const onToggleTrack = vi.fn();
+    const onConfigureTracking = vi.fn();
     render(
       <CryptoDetailSheet
         item={{ symbol: 'ADA', snapshot, evaluation }}
-        isFavorite={false}
-        onToggleFavorite={onToggleFavorite}
+        isTracked={false}
+        onToggleTrack={onToggleTrack}
+        onConfigureTracking={onConfigureTracking}
         onClose={onClose}
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: /Guardar en favoritas/i }));
-    expect(onToggleFavorite).toHaveBeenCalledWith('ADA');
+    await user.click(screen.getByRole('button', { name: /Configurar seguimiento/i }));
+    expect(onConfigureTracking).toHaveBeenCalledWith('ADA');
+
+    await user.click(screen.getByRole('button', { name: /Seguir moneda/i }));
+    expect(onToggleTrack).toHaveBeenCalledWith('ADA');
 
     await user.click(screen.getByRole('button', { name: 'Cerrar' }));
     expect(onClose).toHaveBeenCalledTimes(1);

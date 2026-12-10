@@ -94,4 +94,43 @@ describe('AssetAreaChart', () => {
 
     expect(screen.getByText('Histórico no disponible para LECAP.')).toBeInTheDocument();
   });
+
+  it('switches cleanly between Línea and Velas modes reusing the same daily OHLCV candles', async () => {
+    const user = userEvent.setup();
+    const onSelectMode = vi.fn();
+
+    const { container } = render(
+      <AssetAreaChart
+        candles={sampleCandles}
+        period="1M"
+        formatPrice={(v) => `$${v.toFixed(0)}`}
+        onSelectMode={onSelectMode}
+        onSelectPeriod={vi.fn()}
+      />,
+    );
+
+    const lineaBtn = screen.getByRole('button', { name: 'Línea' });
+    const velasBtn = screen.getByRole('button', { name: 'Velas' });
+    expect(lineaBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(velasBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(velasBtn);
+    expect(onSelectMode).toHaveBeenCalledWith('candlestick');
+    expect(velasBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(container.querySelector('svg[data-chart="candlestick"]')).toBeInTheDocument();
+    expect(container.querySelectorAll('[data-candle-dir="bull"]')).toHaveLength(3);
+    expect(screen.getByText('O')).toBeInTheDocument();
+    expect(screen.getByText('H')).toBeInTheDocument();
+
+    const candleSvg = container.querySelector('svg[data-chart="candlestick"]');
+    if (candleSvg !== null) {
+      fireEvent.pointerMove(candleSvg, { clientX: 60 });
+      expect(container.querySelector('[data-crosshair="active"]')).toBeInTheDocument();
+      fireEvent.pointerLeave(candleSvg);
+      expect(container.querySelector('[data-crosshair="active"]')).not.toBeInTheDocument();
+    }
+
+    await user.click(lineaBtn);
+    expect(container.querySelector('svg[data-chart="area"]')).toBeInTheDocument();
+  });
 });

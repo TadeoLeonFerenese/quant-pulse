@@ -68,6 +68,23 @@ export const INVESTMENT_KIND_META: Readonly<Record<MarketAssetKind, InvestmentKi
   },
 };
 
+export type InvestmentQuoteCurrency = 'ARS' | 'USD';
+
+/**
+ * BYMA bonds ending in `D` (MEP) or `C` (CCL), such as AL30D / GD30D, are quoted in USD.
+ * All other BYMA CEDEARs, local stocks, peso bonds, and LECAPs are quoted in ARS.
+ */
+export function resolveInvestmentCurrency(
+  symbol: string,
+  kind: MarketAssetKind,
+): InvestmentQuoteCurrency {
+  const normalized = symbol.trim().toUpperCase();
+  if (kind === 'BONO' && /[DC]$/.test(normalized)) {
+    return 'USD';
+  }
+  return 'ARS';
+}
+
 export function formatArs(value: number): string {
   return new Intl.NumberFormat('es-AR', {
     minimumFractionDigits: 2,
@@ -75,6 +92,34 @@ export function formatArs(value: number): string {
   }).format(value);
 }
 
+export function formatUsdInvestment(value: number): string {
+  return new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
 export function formatArsWithSymbol(value: number | null): string {
   return value !== null && Number.isFinite(value) && value > 0 ? `$ ${formatArs(value)}` : '--';
+}
+
+export function formatInvestmentAmount(value: number, currency: InvestmentQuoteCurrency): string {
+  const abs = Math.abs(value);
+  const prefix = value < 0 ? '-' : '';
+  if (currency === 'USD') {
+    return `${prefix}US$ ${formatUsdInvestment(abs)}`;
+  }
+  return `${prefix}$ ${formatArs(abs)}`;
+}
+
+export function formatInvestmentSignedAmount(
+  value: number,
+  currency: InvestmentQuoteCurrency,
+): string {
+  const abs = Math.abs(value);
+  const sign = value >= 0 ? '+' : '-';
+  if (currency === 'USD') {
+    return `${sign}US$ ${formatUsdInvestment(abs)}`;
+  }
+  return `${sign}$ ${formatArs(abs)}`;
 }

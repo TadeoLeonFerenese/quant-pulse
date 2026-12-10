@@ -1,16 +1,23 @@
-import { useState, type PointerEvent } from 'react';
+import { ChartCandlestick, ChartLine } from 'lucide-react';
+import { useId, useState, type PointerEvent } from 'react';
 import type { BinanceKlineInterval, OhlcCandle } from '@/domain/charts/types';
 import {
+  computePeriodChangePct,
   computePriceBounds,
   formatCompactAxisPrice,
   resolveHoveredCandleIndex,
 } from '@/ui/formatters/chartGeometry';
 import { formatCompactNumber } from '@/ui/formatters/cryptoDisplay';
 
+export type CryptoChartMode = 'candlestick' | 'line';
+
 export interface CandlestickChartProps {
   readonly candles: readonly OhlcCandle[];
   readonly interval: BinanceKlineInterval;
   readonly formatPrice: (price: number) => string;
+  readonly mode?: CryptoChartMode;
+  readonly defaultMode?: CryptoChartMode;
+  readonly onSelectMode?: (mode: CryptoChartMode) => void;
   readonly onSelectInterval?: (interval: BinanceKlineInterval) => void;
   readonly isLoading?: boolean;
   readonly emptyMessage?: string;
@@ -43,43 +50,103 @@ export function CandlestickChart({
   candles,
   interval,
   formatPrice,
+  mode: controlledMode,
+  defaultMode = 'candlestick',
+  onSelectMode,
   onSelectInterval,
   isLoading = false,
   emptyMessage = 'Sin velas disponibles para esta temporalidad.',
 }: CandlestickChartProps) {
+  const gradientId = useId();
+  const [uncontrolledMode, setUncontrolledMode] = useState<CryptoChartMode>(defaultMode);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
-  const intervalBar =
-    onSelectInterval !== undefined ? (
-      <div className="flex items-center gap-1" role="group" aria-label="Temporalidad de velas">
-        {INTERVAL_OPTIONS.map((option) => {
-          const active = option.id === interval;
-          return (
-            <button
-              key={option.id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => {
-                setHoveredIndex(null);
-                onSelectInterval(option.id);
-              }}
-              className={`inline-flex h-9 flex-1 items-center justify-center rounded-lg border px-2 font-mono text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
-                active
-                  ? 'border-sky-500/60 bg-sky-600 text-white'
-                  : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-              }`}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
-    ) : null;
+  const activeMode: CryptoChartMode = controlledMode ?? uncontrolledMode;
+
+  const handleSelectMode = (nextMode: CryptoChartMode) => {
+    setHoveredIndex(null);
+    if (controlledMode === undefined) {
+      setUncontrolledMode(nextMode);
+    }
+    onSelectMode?.(nextMode);
+  };
+
+  const modeToggle = (
+    <div
+      className="inline-flex shrink-0 items-center rounded-lg border border-slate-800 bg-slate-950/90 p-0.5"
+      role="group"
+      aria-label="Tipo de gráfico"
+    >
+      <button
+        type="button"
+        aria-pressed={activeMode === 'candlestick'}
+        onClick={() => {
+          handleSelectMode('candlestick');
+        }}
+        className={`inline-flex h-8 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+          activeMode === 'candlestick'
+            ? 'bg-sky-600 text-white'
+            : 'text-slate-400 hover:text-slate-200'
+        }`}
+      >
+        <ChartCandlestick className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Velas</span>
+      </button>
+      <button
+        type="button"
+        aria-pressed={activeMode === 'line'}
+        onClick={() => {
+          handleSelectMode('line');
+        }}
+        className={`inline-flex h-8 items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+          activeMode === 'line' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+        }`}
+      >
+        <ChartLine className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Línea</span>
+      </button>
+    </div>
+  );
+
+  const toolbar = (
+    <div className="flex flex-wrap items-center justify-between gap-1.5">
+      {onSelectInterval !== undefined ? (
+        <div
+          className="flex min-w-0 flex-1 items-center gap-1"
+          role="group"
+          aria-label="Temporalidad de velas"
+        >
+          {INTERVAL_OPTIONS.map((option) => {
+            const active = option.id === interval;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setHoveredIndex(null);
+                  onSelectInterval(option.id);
+                }}
+                className={`inline-flex h-9 min-w-9 flex-1 items-center justify-center rounded-lg border px-2 font-mono text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                  active
+                    ? 'border-sky-500/60 bg-sky-600 text-white'
+                    : 'border-slate-800 bg-slate-950/80 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      {modeToggle}
+    </div>
+  );
 
   if (isLoading) {
     return (
       <div className="space-y-2.5 rounded-xl border border-slate-800/90 bg-slate-950/70 p-3">
-        {intervalBar}
+        {toolbar}
         <div className="flex h-48 items-center justify-center rounded-lg border border-slate-800/70 bg-slate-900/40">
           <p className="text-xs text-slate-400">Cargando velas...</p>
         </div>
@@ -90,7 +157,7 @@ export function CandlestickChart({
   if (candles.length < 2) {
     return (
       <div className="space-y-2.5 rounded-xl border border-slate-800/90 bg-slate-950/70 p-3">
-        {intervalBar}
+        {toolbar}
         <p className="rounded-lg border border-slate-800/70 bg-slate-900/40 p-3 text-xs text-slate-400">
           {emptyMessage}
         </p>
@@ -121,17 +188,48 @@ export function CandlestickChart({
   const firstCandle = candles[0];
   const midCandle = candles[Math.floor((candles.length - 1) / 2)];
 
+  const periodChangePct = computePeriodChangePct(candles);
+  const periodIsBull = periodChangePct === null || periodChangePct >= 0;
+  const lineStrokeColor = periodIsBull ? BULL_COLOR : BEAR_COLOR;
+
   const activeIsBull = activeCandle !== undefined && activeCandle.close >= activeCandle.open;
-  const activeChangePct =
+  const candleChangePct =
     activeCandle !== undefined && activeCandle.open > 0
       ? ((activeCandle.close - activeCandle.open) / activeCandle.open) * 100
       : null;
+  const displayChangePct =
+    activeMode === 'line' && hoveredIndex === null ? periodChangePct : candleChangePct;
+  const displayChangeIsBull =
+    displayChangePct !== null
+      ? displayChangePct >= 0
+      : activeMode === 'line'
+        ? periodIsBull
+        : activeIsBull;
+
+  const linePoints = candles.map((candle, idx) => {
+    const x = PLOT_LEFT + (idx / (candles.length - 1)) * PLOT_WIDTH;
+    const y = mapY(candle.close);
+    return { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)), candle };
+  });
+  const linePath = linePoints
+    .map((pt, idx) => `${idx === 0 ? 'M' : 'L'}${String(pt.x)} ${String(pt.y)}`)
+    .join(' ');
+  const firstLinePt = linePoints[0];
+  const lastLinePt = linePoints[linePoints.length - 1];
+  const areaPath =
+    firstLinePt !== undefined && lastLinePt !== undefined
+      ? `${linePath} L${String(lastLinePt.x)} ${String(PRICE_BOTTOM)} L${String(firstLinePt.x)} ${String(PRICE_BOTTOM)} Z`
+      : '';
+  const baselineY = firstCandle !== undefined ? mapY(firstCandle.open) : PRICE_BOTTOM;
 
   const lastCloseY = lastCandle !== undefined ? mapY(lastCandle.close) : PRICE_BOTTOM;
   const lastIsBull = lastCandle !== undefined && lastCandle.close >= lastCandle.open;
-  const lastColor = lastIsBull ? BULL_COLOR : BEAR_COLOR;
+  const lastColor = activeMode === 'line' ? lineStrokeColor : lastIsBull ? BULL_COLOR : BEAR_COLOR;
 
-  const activeX = PLOT_LEFT + (activeIdx + 0.5) * slotWidth;
+  const activeX =
+    activeMode === 'line'
+      ? (linePoints[activeIdx]?.x ?? PLOT_RIGHT)
+      : PLOT_LEFT + (activeIdx + 0.5) * slotWidth;
   const activeCloseY = activeCandle !== undefined ? mapY(activeCandle.close) : PRICE_BOTTOM;
 
   const handlePointerInspect = (event: PointerEvent<SVGSVGElement>) => {
@@ -150,21 +248,32 @@ export function CandlestickChart({
 
   return (
     <div className="space-y-2.5 rounded-xl border border-slate-800/90 bg-slate-950/70 p-3">
-      {intervalBar}
+      {toolbar}
 
       {activeCandle !== undefined ? (
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="font-mono font-semibold text-slate-300">{activeCandle.dateLabel}</span>
+            <div className="flex items-center gap-2">
+              <span className="font-mono font-semibold text-slate-300">
+                {activeCandle.dateLabel}
+              </span>
+              {activeMode === 'line' ? (
+                <span className="font-mono font-bold text-slate-100 tabular-nums">
+                  {formatPrice(activeCandle.close)}
+                </span>
+              ) : null}
+            </div>
             <div className="flex items-center gap-2 font-mono tabular-nums">
-              {activeChangePct !== null ? (
+              {displayChangePct !== null ? (
                 <span
                   className={
-                    activeIsBull ? 'font-semibold text-emerald-400' : 'font-semibold text-rose-400'
+                    displayChangeIsBull
+                      ? 'font-semibold text-emerald-400'
+                      : 'font-semibold text-rose-400'
                   }
                 >
-                  {activeChangePct >= 0 ? '+' : ''}
-                  {activeChangePct.toFixed(2)}%
+                  {displayChangePct >= 0 ? '+' : ''}
+                  {displayChangePct.toFixed(2)}%
                 </span>
               ) : null}
               {activeCandle.volume !== null ? (
@@ -206,8 +315,12 @@ export function CandlestickChart({
       <svg
         viewBox={`0 0 ${String(VIEW_WIDTH)} ${String(VIEW_HEIGHT)}`}
         role="img"
-        aria-label={`Gráfico de velas japonesas (${interval.toUpperCase()})`}
-        data-chart="candlestick"
+        aria-label={
+          activeMode === 'line'
+            ? `Gráfico de línea (${interval.toUpperCase()})`
+            : `Gráfico de velas japonesas (${interval.toUpperCase()})`
+        }
+        data-chart={activeMode}
         onPointerMove={handlePointerInspect}
         onPointerDown={handlePointerInspect}
         onPointerLeave={() => {
@@ -215,6 +328,15 @@ export function CandlestickChart({
         }}
         className="block h-auto w-full touch-pan-y select-none"
       >
+        {activeMode === 'line' ? (
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={lineStrokeColor} stopOpacity="0.28" />
+              <stop offset="100%" stopColor={lineStrokeColor} stopOpacity="0.01" />
+            </linearGradient>
+          </defs>
+        ) : null}
+
         {bounds.ticks.map((tick, idx) => {
           const y = Number(mapY(tick).toFixed(2));
           return (
@@ -242,50 +364,92 @@ export function CandlestickChart({
           );
         })}
 
-        {candles.map((candle, idx) => {
-          const cx = PLOT_LEFT + (idx + 0.5) * slotWidth;
-          const isBull = candle.close >= candle.open;
-          const color = isBull ? BULL_COLOR : BEAR_COLOR;
-          const highY = mapY(candle.high);
-          const lowY = mapY(candle.low);
-          const openY = mapY(candle.open);
-          const closeY = mapY(candle.close);
-          const bodyTop = Math.min(openY, closeY);
-          const bodyHeight = Math.max(1.5, Math.abs(closeY - openY));
+        {activeMode === 'candlestick' ? (
+          candles.map((candle, idx) => {
+            const cx = PLOT_LEFT + (idx + 0.5) * slotWidth;
+            const isBull = candle.close >= candle.open;
+            const color = isBull ? BULL_COLOR : BEAR_COLOR;
+            const highY = mapY(candle.high);
+            const lowY = mapY(candle.low);
+            const openY = mapY(candle.open);
+            const closeY = mapY(candle.close);
+            const bodyTop = Math.min(openY, closeY);
+            const bodyHeight = Math.max(1.5, Math.abs(closeY - openY));
 
-          const vol = candle.volume;
-          const volH =
-            maxVolume > 0 && vol !== null && vol > 0
-              ? Math.max(1, (vol / maxVolume) * VOL_HEIGHT)
-              : 0;
+            const vol = candle.volume;
+            const volH =
+              maxVolume > 0 && vol !== null && vol > 0
+                ? Math.max(1, (vol / maxVolume) * VOL_HEIGHT)
+                : 0;
 
-          return (
-            <g
-              key={`${String(candle.timestampMs)}-${String(idx)}`}
-              data-candle-dir={isBull ? 'bull' : 'bear'}
-            >
-              {volH > 0 ? (
+            return (
+              <g
+                key={`${String(candle.timestampMs)}-${String(idx)}`}
+                data-candle-dir={isBull ? 'bull' : 'bear'}
+              >
+                {volH > 0 ? (
+                  <rect
+                    x={cx - bodyWidth / 2}
+                    y={VOL_BOTTOM - volH}
+                    width={bodyWidth}
+                    height={volH}
+                    fill={color}
+                    fillOpacity="0.28"
+                  />
+                ) : null}
+                <line x1={cx} y1={highY} x2={cx} y2={lowY} stroke={color} strokeWidth="1.2" />
                 <rect
                   x={cx - bodyWidth / 2}
-                  y={VOL_BOTTOM - volH}
+                  y={bodyTop}
                   width={bodyWidth}
-                  height={volH}
+                  height={bodyHeight}
+                  rx="0.75"
                   fill={color}
-                  fillOpacity="0.28"
                 />
-              ) : null}
-              <line x1={cx} y1={highY} x2={cx} y2={lowY} stroke={color} strokeWidth="1.2" />
-              <rect
-                x={cx - bodyWidth / 2}
-                y={bodyTop}
-                width={bodyWidth}
-                height={bodyHeight}
-                rx="0.75"
-                fill={color}
-              />
-            </g>
-          );
-        })}
+              </g>
+            );
+          })
+        ) : (
+          <g data-series="line-area">
+            <line
+              x1={PLOT_LEFT}
+              y1={baselineY}
+              x2={PLOT_RIGHT}
+              y2={baselineY}
+              stroke="#475569"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+            {maxVolume > 0
+              ? linePoints.map((pt, idx) => {
+                  const vol = pt.candle.volume;
+                  if (vol === null || vol <= 0) return null;
+                  const volH = Math.max(1, (vol / maxVolume) * VOL_HEIGHT);
+                  const isBull = pt.candle.close >= pt.candle.open;
+                  return (
+                    <rect
+                      key={`vol-${String(pt.candle.timestampMs)}-${String(idx)}`}
+                      x={pt.x - bodyWidth / 2}
+                      y={VOL_BOTTOM - volH}
+                      width={bodyWidth}
+                      height={volH}
+                      fill={isBull ? BULL_COLOR : BEAR_COLOR}
+                      fillOpacity="0.24"
+                    />
+                  );
+                })
+              : null}
+            <path d={areaPath} fill={`url(#${gradientId})`} />
+            <path
+              d={linePath}
+              fill="none"
+              stroke={lineStrokeColor}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </g>
+        )}
 
         {lastCandle !== undefined ? (
           <g>
@@ -341,6 +505,16 @@ export function CandlestickChart({
               strokeWidth="1"
               strokeDasharray="2 2"
             />
+            {activeMode === 'line' ? (
+              <circle
+                cx={activeX}
+                cy={activeCloseY}
+                r="3.5"
+                fill={lineStrokeColor}
+                stroke="#0f172a"
+                strokeWidth="1.5"
+              />
+            ) : null}
           </g>
         ) : null}
 

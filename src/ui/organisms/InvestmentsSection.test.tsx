@@ -24,10 +24,11 @@ const sampleSnapshot: InvestmentsMarketSnapshot = {
 };
 
 describe('InvestmentsSection', () => {
-  it('renders Plazo Fijo verdict, category explorer (CEDEARs, Acciones AR, Bonos, Bancos PF), live search, and 1-tap favorite star', async () => {
+  it('renders Plazo Fijo verdict, Seguimiento tab with currency-separated P&L summary, category explorer, live search, and 1-tap tracking toggle', async () => {
     const user = userEvent.setup();
     const onChangeDeval = vi.fn();
-    const onToggleFavorite = vi.fn();
+    const onToggleTrack = vi.fn();
+    const onSaveTracking = vi.fn();
     const onOpenModal = vi.fn();
 
     const evaluation = evaluateInvestmentsSignal({
@@ -40,10 +41,21 @@ describe('InvestmentsSection', () => {
     render(
       <InvestmentsSection
         evaluation={evaluation}
-        watchlist={['NVDA', 'SONY', 'AL30']}
+        tracked={{
+          NVDA: {
+            symbol: 'NVDA',
+            entryPrice: 15_000,
+            quantity: 10,
+            targetPrice: 18_000,
+            updatedAtMs: 1_000,
+          },
+          SONY: { symbol: 'SONY', updatedAtMs: 1_000 },
+          AL30: { symbol: 'AL30', updatedAtMs: 1_000 },
+        }}
         expectedMonthlyDevalPct={2}
         onChangeExpectedMonthlyDevalPct={onChangeDeval}
-        onToggleFavorite={onToggleFavorite}
+        onToggleTrack={onToggleTrack}
+        onSaveTracking={onSaveTracking}
         onOpenManageModal={onOpenModal}
       />,
     );
@@ -52,23 +64,33 @@ describe('InvestmentsSection', () => {
     expect(screen.getByText('42.0%')).toBeInTheDocument();
     expect(screen.getByText('Conviene Tasa')).toBeInTheDocument();
 
+    // Seguimiento portfolio summary (ARS) and triggered alert banner
+    expect(screen.getByText('$ 185.000,00')).toBeInTheDocument();
+    expect(screen.getByText('1 alerta de precio alcanzada')).toBeInTheDocument();
+
     expect(screen.getByText('NVDA')).toBeInTheDocument();
     expect(screen.getByText('SONY')).toBeInTheDocument();
     expect(screen.getByText('AL30')).toBeInTheDocument();
+
+    // Configure SONY tracking from Seguimiento tab
+    await user.click(screen.getByRole('button', { name: 'Configurar seguimiento de SONY' }));
+    await user.type(screen.getByLabelText(/Precio de entrada \(ARS\)/i), '11000');
+    await user.click(screen.getByRole('button', { name: /Guardar seguimiento/i }));
+    expect(onSaveTracking).toHaveBeenCalledWith({ symbol: 'SONY', entryPrice: 11_000 });
 
     // Browse Acciones AR category
     await user.click(screen.getByRole('button', { name: /Acciones AR/i }));
     expect(screen.getByText('YPFD')).toBeInTheDocument();
 
-    // Star YPFD into favorites with 1 tap
-    await user.click(screen.getByRole('button', { name: 'Guardar YPFD en favoritas' }));
-    expect(onToggleFavorite).toHaveBeenCalledWith('YPFD');
+    // Follow YPFD in 1 tap
+    await user.click(screen.getByRole('button', { name: 'Seguir YPFD' }));
+    expect(onToggleTrack).toHaveBeenCalledWith('YPFD');
 
     // Browse full Bancos PF ranking
     await user.click(screen.getByRole('button', { name: /Bancos PF/i }));
     expect(screen.getByText('Banco Macro')).toBeInTheDocument();
 
-    // Live search across the full market finds KO even though it was not in favorites
+    // Live search across the full market finds KO even though it was not tracked
     const search = screen.getByLabelText('Buscar inversión');
     await user.type(search, 'ko');
     expect(screen.getByRole('button', { name: 'Ver detalle de KO' })).toBeInTheDocument();
@@ -110,7 +132,7 @@ describe('InvestmentsSection', () => {
     expect(screen.getByText('Puntas de mercado')).toBeInTheDocument();
     expect(screen.getByText('$ 18.480,00')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Quitar de favoritas/i }));
+    await user.click(screen.getByRole('button', { name: /Quitar de seguimiento/i }));
     expect(onToggleFavorite).toHaveBeenCalledWith('NVDA');
 
     await user.keyboard('{Escape}');
